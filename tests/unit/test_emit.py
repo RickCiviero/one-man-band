@@ -2,7 +2,6 @@ import re
 import tomllib
 
 import pytest
-import yaml
 from onemanband.emit import md_escape, toml_str, yaml_str
 
 HOSTILE = [
@@ -13,11 +12,30 @@ HOSTILE = [
 ]
 
 
+_ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}
+_TOKEN = re.compile(r'[^"\\]|\\(?:u[0-9a-f]{4}|U[0-9a-f]{8}|["\\nrtbf])')
+
+
+def _yaml_unquote(q):
+    """Stdlib-only reader for the one scalar form yaml_str emits (a YAML 1.2 double-quoted string)."""
+    assert len(q) >= 2 and q[0] == q[-1] == '"'
+    out, body, i = [], q[1:-1], 0
+    while i < len(body):
+        m = _TOKEN.match(body, i)
+        assert m, f"stray quote or backslash at {i} in {q!r}"  # anything else would end the scalar early
+        t = m.group()
+        out.append(t if len(t) == 1 else chr(int(t[2:], 16)) if t[1] in "uU" else _ESCAPES[t[1]])
+        i = m.end()
+    return "".join(out)
+
+
 @pytest.mark.parametrize("s", HOSTILE)
 def test_yaml_roundtrip_hostile(s):
-    assert yaml.safe_load(f"k: {yaml_str(s)}\n") == {"k": s}
-    doc = yaml.safe_load(f"- model: {yaml_str('opus')}\n  when: {yaml_str(s)}\n- model: next\n")
-    assert doc == [{"model": "opus", "when": s}, {"model": "next"}]  # a hostile value never adds keys or items
+    assert _yaml_unquote(yaml_str(s)) == s
+    # one physical line per scalar, so a hostile value can never add keys or items to the document
+    doc = f"- model: {yaml_str('opus')}\n  when: {yaml_str(s)}\n- model: next\n"
+    assert doc.splitlines() == [f"- model: {yaml_str('opus')}", f"  when: {yaml_str(s)}", "- model: next"]
+    assert len(doc.splitlines()) == 3
 
 
 @pytest.mark.parametrize("s", HOSTILE)

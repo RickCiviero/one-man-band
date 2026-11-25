@@ -1,8 +1,6 @@
-import json
 import os
 import stat
 import sys
-from pathlib import Path
 
 import pytest
 from onemanband.safe_io import (
@@ -149,8 +147,6 @@ def test_sha256_file(tmp_path):
     f.write_bytes(b"abc")
     assert sha256_file(f) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     assert sha256_file(tmp_path / "missing") is None
-    assert json.dumps(None) == "null" and os.sep  # keep imports honest
-    assert isinstance(tmp_path, Path)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="NTFS junctions")
