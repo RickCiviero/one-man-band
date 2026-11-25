@@ -1,0 +1,1383 @@
+{
+ "schema": 1,
+ "as_of": "2026-11-25",
+ "surfaces": {
+  "claude-code": {
+   "tier": 1,
+   "tool": "Claude Code (CLI, IDE, VS Code Claude harness)",
+   "project": [
+    {
+     "pattern": "CLAUDE.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": ".claude/CLAUDE.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "CLAUDE.local.md",
+     "kind": "local",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": ".claude/AGENTS.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": ".claude/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "paths"
+     ],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "**/CLAUDE.md",
+     "kind": "nested",
+     "walk": "recursive",
+     "activation": "on-demand",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "**/AGENTS.md",
+     "kind": "nested",
+     "walk": "recursive",
+     "activation": "on-demand",
+     "frontmatter": [],
+     "imports": "at-path"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "~/.claude/CLAUDE.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "~/.claude/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "paths"
+     ],
+     "imports": "at-path"
+    }
+   ],
+   "managed": [
+    {
+     "pattern": "/Library/Application Support/ClaudeCode/CLAUDE.md",
+     "kind": "managed",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "/etc/claude-code/CLAUDE.md",
+     "kind": "managed",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "C:/Program Files/ClaudeCode/CLAUDE.md",
+     "kind": "managed",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": 4
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://code.claude.com/docs/en/memory"
+   ],
+   "notes": [
+    "AGENTS.md and .claude/AGENTS.md load only if no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists in the working directory or above (mode claude-md-or-agents-md, v2.1.277+).",
+    "Never reads AGENTS.local.md, AGENTS.override.md or .agents/. Block-level HTML comments are stripped. Imports: four hops; external imports need approval.",
+    "claudeMdExcludes in .claude/settings.json and .claude/settings.local.json; the managed CLAUDE.md cannot be excluded.",
+    "Built from the spec 6.1 (checked 2026-11-25); the docs were not re-checked by the builder."
+   ]
+  },
+  "codex": {
+   "tier": 1,
+   "tool": "Codex (CLI, IDE, app, VS Code Codex harness)",
+   "project": [
+    {
+     "pattern": "AGENTS.override.md",
+     "kind": "override",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "$CODEX_HOME/AGENTS.override.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "$CODEX_HOME/AGENTS.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": 32768,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "later-wins",
+   "verified": false,
+   "sources": [
+    "https://learn.chatgpt.com/docs/agent-configuration/agents-md"
+   ],
+   "notes": [
+    "Per directory from the git root to the working directory: override, else AGENTS.md, else project_doc_fallback_filenames; one file per directory.",
+    "Nothing below the working directory. No import syntax. Stops at project_doc_max_bytes (32 KiB); the resolver shadows the crossing file (builder call, pending the probe)."
+   ]
+  },
+  "copilot-vscode": {
+   "tier": 1,
+   "tool": "VS Code chat, Copilot harness",
+   "project": [
+    {
+     "pattern": ".github/copilot-instructions.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "**/AGENTS.md",
+     "kind": "nested",
+     "walk": "recursive",
+     "activation": "on-demand",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".github/instructions/**/*.instructions.md",
+     "kind": "scoped",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "applyTo"
+     ],
+     "imports": "none"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "~/.copilot/copilot-instructions.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "~/.copilot/instructions/**",
+     "kind": "user",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "applyTo"
+     ],
+     "imports": "none"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference",
+    "https://docs.github.com/en/copilot/reference/custom-instructions-support"
+   ],
+   "notes": [
+    "Combined, no precedence. De-duplication of identical copies: unverified."
+   ]
+  },
+  "copilot-cli": {
+   "tier": 1,
+   "tool": "Copilot CLI and the Copilot app",
+   "project": [
+    {
+     "pattern": ".github/copilot-instructions.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "CLAUDE.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": ".claude/CLAUDE.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "GEMINI.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".github/instructions/**/*.instructions.md",
+     "kind": "scoped",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "applyTo"
+     ],
+     "imports": "none"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "$COPILOT_HOME/copilot-instructions.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": true,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions"
+   ],
+   "notes": [
+    "@relative includes only in copilot-instructions.md, AGENTS.md and CLAUDE.md; never absolute or ~/. Identical copies are de-duplicated (documented)."
+   ]
+  },
+  "copilot-github": {
+   "tier": 1,
+   "tool": "Copilot cloud agent and code review on GitHub.com",
+   "project": [
+    {
+     "pattern": ".github/copilot-instructions.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "CLAUDE.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "GEMINI.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "REVIEW.md",
+     "kind": "review",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".github/instructions/**/*.instructions.md",
+     "kind": "scoped",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "applyTo",
+      "excludeAgent"
+     ],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://docs.github.com/en/copilot/reference/custom-instructions-support"
+   ],
+   "notes": [
+    "Code review's 4,000-character limit was removed on 2026-06-12. REVIEW.md is read by code review only."
+   ]
+  },
+  "copilot-instructions-only": {
+   "tier": 1,
+   "tool": "GitHub.com chat, VS Code code review, Visual Studio, JetBrains chat, Eclipse, Xcode",
+   "project": [
+    {
+     "pattern": ".github/copilot-instructions.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".github/instructions/**/*.instructions.md",
+     "kind": "scoped",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "applyTo"
+     ],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://docs.github.com/en/copilot/reference/custom-instructions-support"
+   ],
+   "notes": [
+    "Does not read AGENTS.md. Path-specific files only on Visual Studio, JetBrains and Xcode."
+   ]
+  },
+  "cursor": {
+   "tier": 1,
+   "tool": "Cursor (IDE and CLI)",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "**/AGENTS.md",
+     "kind": "nested",
+     "walk": "recursive",
+     "activation": "on-demand",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".cursor/rules/**/*.mdc",
+     "kind": "mdc",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "alwaysApply",
+      "description",
+      "globs"
+     ],
+     "imports": "none"
+    },
+    {
+     "pattern": ".cursorrules",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "earlier-wins",
+   "verified": false,
+   "sources": [
+    "https://cursor.com/docs/context/rules"
+   ],
+   "notes": [
+    "A plain .md in .cursor/rules is ignored. .cursorrules is no longer documented (unverified). Cursor CLI also reads the root CLAUDE.md (third-party, unverified)."
+   ]
+  },
+  "gemini-cli": {
+   "tier": 1,
+   "tool": "Gemini CLI",
+   "project": [
+    {
+     "pattern": "GEMINI.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    },
+    {
+     "pattern": "**/GEMINI.md",
+     "kind": "nested",
+     "walk": "recursive",
+     "activation": "on-demand",
+     "frontmatter": [],
+     "imports": "at-path"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "~/.gemini/GEMINI.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-path"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://geminicli.com/docs/cli/gemini-md/"
+   ],
+   "notes": [
+    "context.fileName can list other names, for example [\"AGENTS.md\",\"GEMINI.md\"]. Replaced by the Antigravity CLI for unpaid users on 2026-06-18."
+   ]
+  },
+  "antigravity": {
+   "tier": 1,
+   "tool": "Antigravity (App, CLI agy, IDE)",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-label"
+    },
+    {
+     "pattern": "GEMINI.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-label"
+    },
+    {
+     "pattern": ".agents/AGENTS.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-label"
+    },
+    {
+     "pattern": ".agents/GEMINI.md",
+     "kind": "root",
+     "walk": "ancestors",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "at-label"
+    },
+    {
+     "pattern": ".agents/rules/*.md",
+     "kind": "rule",
+     "walk": "root",
+     "activation": "scoped",
+     "frontmatter": [
+      "trigger"
+     ],
+     "imports": "at-label"
+    },
+    {
+     "pattern": ".agent/rules/*.md",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "scoped",
+     "frontmatter": [
+      "trigger"
+     ],
+     "imports": "at-label"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "~/.gemini/AGENTS.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "~/.gemini/GEMINI.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "~/.gemini/config/rules/*.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "scoped",
+     "frontmatter": [
+      "trigger"
+     ],
+     "imports": "none"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": 24000,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://antigravity.google/docs/rules"
+   ],
+   "notes": [
+    "Truncates any file over 24,000 bytes. Global and always_on rules share a 20,000-token budget. A rule with missing or invalid frontmatter is silently dropped."
+   ]
+  },
+  "windsurf": {
+   "tier": 2,
+   "tool": "Windsurf (Devin Local)",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENTS.local.md",
+     "kind": "local",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENT.md",
+     "kind": "root",
+     "walk": "root-to-cwd",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".devin/rules/*.md",
+     "kind": "rule",
+     "walk": "root",
+     "activation": "scoped",
+     "frontmatter": [
+      "trigger"
+     ],
+     "imports": "none"
+    },
+    {
+     "pattern": ".devin/global_rules.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".windsurf/rules/*.md",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "scoped",
+     "frontmatter": [
+      "trigger"
+     ],
+     "imports": "none"
+    },
+    {
+     "pattern": ".windsurf/global_rules.md",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".windsurfrules",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "~/.devin/global_rules.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://docs.devin.ai/desktop/devin-local/customizations.md"
+   ],
+   "notes": [
+    "Precedence not documented."
+   ]
+  },
+  "zed": {
+   "tier": 2,
+   "tool": "Zed",
+   "project": [
+    {
+     "pattern": ".rules",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".cursorrules",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".windsurfrules",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".clinerules",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".github/copilot-instructions.md",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENT.md",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "CLAUDE.md",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "GEMINI.md",
+     "kind": "root",
+     "walk": "first-match",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "none",
+   "verified": false,
+   "sources": [
+    "https://zed.dev/docs/ai/rules"
+   ],
+   "notes": [
+    "Only the first match at the top level of the worktree is read."
+   ]
+  },
+  "cline": {
+   "tier": 2,
+   "tool": "Cline",
+   "project": [
+    {
+     "pattern": ".clinerules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "paths"
+     ],
+     "imports": "none"
+    },
+    {
+     "pattern": ".cline/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "paths"
+     ],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".cursorrules",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".windsurfrules",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [
+    {
+     "pattern": "~/Documents/Cline/Rules/**/*.md",
+     "kind": "user",
+     "walk": "recursive",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "~/.cline/rules/**/*.md",
+     "kind": "user",
+     "walk": "recursive",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "~/.agents/AGENTS.md",
+     "kind": "user",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "earlier-wins",
+   "verified": false,
+   "sources": [
+    "https://docs.cline.bot/features/cline-rules"
+   ],
+   "notes": [
+    "Workspace rules win over global rules. On Windows the Documents folder can be under OneDrive."
+   ]
+  },
+  "opencode": {
+   "tier": 2,
+   "tool": "OpenCode",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "CLAUDE.md",
+     "kind": "fallback",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://agents.md/",
+    "https://www.developersdigest.tech/reference/instruction-files"
+   ],
+   "notes": [
+    "Third-party summaries, unverified."
+   ]
+  },
+  "amp": {
+   "tier": 2,
+   "tool": "Amp",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "AGENT.md",
+     "kind": "fallback",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": "CLAUDE.md",
+     "kind": "fallback",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://agents.md/",
+    "https://www.developersdigest.tech/reference/instruction-files"
+   ],
+   "notes": [
+    "Third-party summaries, unverified."
+   ]
+  },
+  "kiro": {
+   "tier": 2,
+   "tool": "Kiro",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
+     "pattern": ".kiro/steering/*.md",
+     "kind": "rule",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://agents.md/",
+    "https://www.developersdigest.tech/reference/instruction-files"
+   ],
+   "notes": [
+    "Third-party summaries, unverified."
+   ]
+  },
+  "junie": {
+   "tier": 2,
+   "tool": "Junie",
+   "project": [
+    {
+     "pattern": ".junie/guidelines.md",
+     "kind": "rule",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://agents.md/",
+    "https://www.developersdigest.tech/reference/instruction-files"
+   ],
+   "notes": [
+    "Third-party summaries, unverified."
+   ]
+  },
+  "roo": {
+   "tier": 3,
+   "tool": "Roo Code",
+   "project": [
+    {
+     "pattern": ".roo/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "kilo": {
+   "tier": 3,
+   "tool": "Kilo Code",
+   "project": [
+    {
+     "pattern": ".kilocode/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "aider": {
+   "tier": 3,
+   "tool": "Aider",
+   "project": [
+    {
+     "pattern": "CONVENTIONS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "continue": {
+   "tier": 3,
+   "tool": "Continue",
+   "project": [
+    {
+     "pattern": ".continue/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "goose": {
+   "tier": 3,
+   "tool": "Goose",
+   "project": [
+    {
+     "pattern": ".goosehints",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "warp": {
+   "tier": 3,
+   "tool": "Warp",
+   "project": [
+    {
+     "pattern": "WARP.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "droid": {
+   "tier": 3,
+   "tool": "Droid",
+   "project": [
+    {
+     "pattern": "AGENTS.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "augment": {
+   "tier": 3,
+   "tool": "Augment",
+   "project": [
+    {
+     "pattern": ".augment/rules/**/*.md",
+     "kind": "rule",
+     "walk": "recursive",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  },
+  "qwen-code": {
+   "tier": 3,
+   "tool": "Qwen Code",
+   "project": [
+    {
+     "pattern": "QWEN.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    }
+   ],
+   "user": [],
+   "managed": [],
+   "limits": {
+    "max_chain_bytes": null,
+    "max_file_bytes": null,
+    "import_depth": null
+   },
+   "dedupe_identical": null,
+   "precedence": "undefined",
+   "verified": false,
+   "sources": [
+    "https://github.com/vercel-labs/skills/blob/main/docs/agents.md"
+   ],
+   "notes": [
+    "Tier 3: known filenames only; content is merged and removal is warned about. Not re-checked beyond the spec."
+   ]
+  }
+ }
+}

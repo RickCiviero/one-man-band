@@ -15,3 +15,14 @@ class Block:
     type: BlockType
     heading_path: tuple[str, ...]
     text: str
+
+
+@dataclass(frozen=True)
+class Finding:
+    """Ids, counts and paths only: never instruction text."""
+
+    code: str
+    path: str
+    line: int | None
+    severity: Literal["info", "warn", "fail"]
+    detail: str
