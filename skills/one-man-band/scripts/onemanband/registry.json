@@ -266,7 +266,10 @@
     "https://docs.github.com/en/copilot/reference/custom-instructions-support"
    ],
    "notes": [
-    "Combined, no precedence. De-duplication of identical copies: unverified."
+    "Combined, no precedence. De-duplication of identical copies is not documented, so copies count as duplicates (dedupe_identical null).",
+    "Docs re-read 2026-11-25 (VS Code reference, GitHub support matrix): the Copilot harness reads .github/copilot-instructions.md or AGENTS.md, plus nested AGENTS.md at the root, the working directory, the directories between and along the paths of files worked on.",
+    "applyTo is a comma-separated glob list with no default: a file without it is not applied automatically (resolver: manual).",
+    "The deprecated Local harness (removal planned for February 2027) also reads CLAUDE.md, .claude/rules and CLAUDE.local.md. Not modelled here: select claude-code as well."
    ]
   },
   "copilot-cli": {
@@ -332,6 +335,16 @@
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
+    },
+    {
+     "pattern": "$COPILOT_HOME/instructions/**/*.instructions.md",
+     "kind": "user",
+     "walk": "recursive",
+     "activation": "scoped",
+     "frontmatter": [
+      "applyTo"
+     ],
+     "imports": "none"
     }
    ],
    "managed": [],
@@ -347,7 +360,11 @@
     "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions"
    ],
    "notes": [
-    "@relative includes only in copilot-instructions.md, AGENTS.md and CLAUDE.md; never absolute or ~/. Identical copies are de-duplicated (documented)."
+    "@relative includes only in copilot-instructions.md, AGENTS.md and CLAUDE.md; never absolute or ~/; not expanded in GEMINI.md or *.instructions.md (docs re-read 2026-11-25).",
+    "The docs also say references inside referenced files are supported. imports.py stops at files other than those three names: open question for the probe.",
+    "Identical copies of user-level copilot-instructions.md, repository-wide and agent files are removed (documented). What counts as identical is a builder call pending the probe: sha256 after BOM and line-ending normalisation (CRLF and CR to LF).",
+    ".github/instructions/**/*.instructions.md is found in the standard locations but not in intermediate directories (docs); the resolver reads the root directory only.",
+    "COPILOT_CUSTOM_INSTRUCTIONS_DIRS is not modelled."
    ]
   },
   "copilot-github": {
@@ -420,7 +437,9 @@
     "https://docs.github.com/en/copilot/reference/custom-instructions-support"
    ],
    "notes": [
-    "Code review's 4,000-character limit was removed on 2026-06-12. REVIEW.md is read by code review only."
+    "Code review's 4,000-character limit was removed on 2026-06-12. REVIEW.md is read by code review only.",
+    "The support matrix builds its tables from include names (docs re-read 2026-11-25), so the per-file names for this surface rest on the spec.",
+    "excludeAgent is recorded but not modelled: one surface id covers the cloud agent and code review."
    ]
   },
   "copilot-instructions-only": {
@@ -460,7 +479,8 @@
     "https://docs.github.com/en/copilot/reference/custom-instructions-support"
    ],
    "notes": [
-    "Does not read AGENTS.md. Path-specific files only on Visual Studio, JetBrains and Xcode."
+    "Does not read AGENTS.md. Path-specific files only on Visual Studio (chat), JetBrains and Xcode.",
+    "Docs re-read 2026-11-25: GitHub.com chat, Visual Studio, JetBrains chat, Eclipse chat and Xcode chat show no agents entry. The resolver takes with_path_specific for Visual Studio, JetBrains and Xcode; the default is off."
    ]
   },
   "cursor": {
@@ -496,6 +516,14 @@
      "imports": "none"
     },
     {
+     "pattern": "CLAUDE.md",
+     "kind": "root",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
+     "imports": "none"
+    },
+    {
      "pattern": ".cursorrules",
      "kind": "legacy",
      "walk": "root",
@@ -518,7 +546,9 @@
     "https://cursor.com/docs/context/rules"
    ],
    "notes": [
-    "A plain .md in .cursor/rules is ignored. .cursorrules is no longer documented (unverified). Cursor CLI also reads the root CLAUDE.md (third-party, unverified)."
+    "A plain .md in .cursor/rules is ignored. .cursorrules is no longer documented (unverified). Cursor CLI also reads the root CLAUDE.md (third-party, unverified).",
+    "Docs re-read 2026-11-25: .mdc modes by alwaysApply, globs (comma-separated), description, else manual; nested AGENTS.md, the more specific wins; Team, Project, User with earlier winning.",
+    "The docs mention neither CLAUDE.md nor .cursorrules: both resolve as always with reason unverified. An empty `globs:` line is read as no globs. Nested .cursor/rules directories are treated like the root one (unverified)."
    ]
   },
   "gemini-cli": {
@@ -562,10 +592,14 @@
    "precedence": "none",
    "verified": false,
    "sources": [
-    "https://geminicli.com/docs/cli/gemini-md/"
+    "https://geminicli.com/docs/cli/gemini-md/",
+    "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md"
    ],
    "notes": [
-    "context.fileName can list other names, for example [\"AGENTS.md\",\"GEMINI.md\"]. Replaced by the Antigravity CLI for unpaid users on 2026-06-18."
+    "context.fileName can list other names, for example [\"AGENTS.md\",\"GEMINI.md\"]. Replaced by the Antigravity CLI for unpaid users on 2026-06-18.",
+    "Docs re-read 2026-11-25 (geminicli.com did not resolve, so the same page on GitHub was read). Order: the global file, then the workspace and its parents, then just-in-time when a tool touches a directory.",
+    "context.fileName is a string or a list. The project settings win over the user settings [builder call]. Settings are read as strict JSON: JSONC is a finding (jsonc-settings), never guessed.",
+    "@file imports take relative and absolute paths; the resolver follows relative ones inside the project only."
    ]
   },
   "antigravity": {
@@ -666,7 +700,10 @@
     "https://antigravity.google/docs/rules"
    ],
    "notes": [
-    "Truncates any file over 24,000 bytes. Global and always_on rules share a 20,000-token budget. A rule with missing or invalid frontmatter is silently dropped."
+    "Truncates any file over 24,000 bytes, measured after @[label](path) includes are expanded. Global and always_on rules share a 20,000-token budget (not modelled).",
+    "A rule with missing or invalid frontmatter is silently dropped; model_decision needs a description and glob needs globs (docs re-read 2026-11-25). The CLI does not support manual.",
+    "Relative includes resolve from the rule file's directory; ~/ expands (not followed by the resolver); @filename is not inlined; frontmatter of an included file is stripped.",
+    ".agents/rules is flat: nested files are ignored unless registered in .agents/rules.json (not modelled). AGENTS.md and GEMINI.md in the same directory are both read (unverified)."
    ]
   },
   "windsurf": {

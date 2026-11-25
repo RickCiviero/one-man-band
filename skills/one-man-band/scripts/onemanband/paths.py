@@ -8,6 +8,9 @@ def _home(env: Mapping[str, str]) -> Path:
     return Path(env.get("HOME") or env.get("USERPROFILE") or Path.home())
 
 
+home_dir = _home  # public name: resolvers read user settings next to the user files
+
+
 def _user_config_base(env: Mapping[str, str], platform: str) -> Path:
     home = _home(env)
     if platform.startswith("win"):
