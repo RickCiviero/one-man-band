@@ -82,3 +82,19 @@ def test_segment_linear():
     segment("F1", "- " + " " * 100_000 + "x\n" + "#" * 100_000, first_line=1)
     segment("F1", "\n".join(["- a"] * 20_000), first_line=1)
     assert time.perf_counter() - t < 0.5
+
+
+
+def test_segment_adversarial_whitespace_linear():
+    n = 100_000
+    sp, tb = " " * n, "\t" * n
+    cases = [
+        "#" + sp + "x", "#" + tb + "x", "# " + sp + "#", "#" + sp,
+        "a|b\n" + sp + "x", "a|b\n|" + sp + "x", "a|b\n-" + sp + "x", "a|b\n:" + sp + "-x", "a|b\n" + "|" * n, "a|b\n" + "|-" * (n // 2),
+        "-" + sp + "x", "1." + sp, "-" + tb, "1)" + tb + "x", sp + "- x",
+        "```" + sp, "`" * n, "~" * n + "\nx\n" + "~" * n, "- x\n  ```" + sp, ">" * n, "<!--" + sp, "<!--\n" * 20_000,
+    ]
+    for c in cases:
+        t = time.perf_counter()
+        segment("F1", c, first_line=1)
+        assert time.perf_counter() - t < 0.5, c[:12]

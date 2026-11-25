@@ -15,6 +15,7 @@ _KEY = re.compile(r"([A-Za-z_][\w.-]*)[ \t]*:(?:[ \t]+(.*))?")
 _ITEM = re.compile(r"[ \t]*-(?:[ \t]+(.*))?")
 _DQ = re.compile(r'(?:[^"\\]|\\.)*')
 _SQ = re.compile(r"(?:[^']|'')*")
+_ALIAS = re.compile(r"\*[A-Za-z0-9_-]+")  # a bare name is an alias; `*.py` and `**/*.ts` are globs
 _BOOL = {"true": True, "yes": True, "on": True, "false": False, "no": False, "off": False}
 
 
@@ -58,7 +59,7 @@ def _str(tok: str, no: int) -> tuple[str, bool]:
         if not ok:
             raise _err("bad quoted string", no)
         return (re.sub(r'\\(["\\])', r"\1", inner) if q == '"' else inner.replace("''", "'")), True
-    if not tok or tok[0] in "&*!|>{}[]%@`" or ": " in tok or tok.endswith(":"):
+    if not tok or tok[0] in "&!|>{}[]%@`" or _ALIAS.fullmatch(tok) or ": " in tok or tok.endswith(":"):
         raise _err("unsupported YAML construct", no)
     return tok, False
 

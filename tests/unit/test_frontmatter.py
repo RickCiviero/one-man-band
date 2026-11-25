@@ -100,3 +100,12 @@ def test_frontmatter_redos_linear():
         except FrontmatterError:
             pass
     assert time.perf_counter() - t < 0.5
+
+
+
+def test_unquoted_globs_are_plain_scalars():
+    f = parse("---\napplyTo: *.py\nglobs: **/*.ts\nl: [*.py, **/*.ts]\nb:\n  - *.md\n  - src/**\n---\n")[0]
+    assert f == {"applyTo": "*.py", "globs": "**/*.ts", "l": ["*.py", "**/*.ts"], "b": ["*.md", "src/**"]}
+    for bad in ("a: *alias", "a: [*alias]", "a:\n  - *alias"):
+        with pytest.raises(FrontmatterError):
+            parse(f"---\n{bad}\n---\n")
