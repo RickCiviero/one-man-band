@@ -11,7 +11,7 @@ def put(root, rel, text):
 
 
 def run(root, cwd=None, **kw):
-    view = ProjectView.from_disk(root)
+    view = ProjectView.from_disk(root, home=root.parent)
     ctx = ResolveContext(cwd=cwd or root, env={"HOME": str(root.parent / "nohome")}, platform="linux", **kw)
     return RESOLVERS["claude-code"](view, ctx), view
 
@@ -139,3 +139,15 @@ def test_claude_nested_files_are_on_demand_and_links_are_skipped(trap):
         pytest.skip("symlinks unavailable")
     _, view = run(root)
     assert "link" in codes(view)
+
+
+def test_home_claude_md_blocks_agents_md(tmp_path):
+    home = tmp_path / "home"
+    root = repo_factory.make("claude-trap", home / "repo")  # the PARENT file lands in `home`; remove it so only .claude/CLAUDE.md blocks
+    (home / "CLAUDE.md").unlink()
+    (root / "CLAUDE.local.md").unlink()
+    put(home, ".claude/CLAUDE.md", "User level.\n")
+    acts, view = run(root)
+    assert state(acts, "AGENTS.md") == ["not-loaded"]
+    f = next(f for f in view.findings if f.code == "claude-agents-md-suppressed")
+    assert (home / ".claude" / "CLAUDE.md").resolve().as_posix() in f.detail

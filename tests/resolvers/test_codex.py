@@ -14,7 +14,7 @@ def build(tmp_path, files):
 
 
 def run(root, cwd=None, **kw):
-    view = ProjectView.from_disk(root)
+    view = ProjectView.from_disk(root, home=root.parent)
     ctx = ResolveContext(cwd=cwd or root, env={"HOME": str(root.parent / "nohome")}, platform="linux", **kw)
     return [(a.file, a.state, a.reason) for a in RESOLVERS["codex"](view, ctx)], view
 

@@ -103,10 +103,16 @@ class ProjectView:
                     findings.append(Finding("oversized", rel, None, "warn", "file is over 1 MiB and is skipped"))
                     continue
                 texts[rel] = got[0]
-        home = Path(os.path.abspath(home or Path.home()))
-        outside = tuple(  # ~/.claude/CLAUDE.md is the user-level file, not a project ancestor file: it never blocks AGENTS.md here
-            p.as_posix() for d in root.parents for n in CLAUDE_NAMES if (p := d / n).is_file() and not (d == home and n.startswith(".claude/"))
-        )
+        # Spec 6.1: a CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in ANY ancestor (the home directory included) blocks AGENTS.md.
+        # The canary probe (Task 18) must confirm whether the user-level ~/.claude/CLAUDE.md counts.
+        # `home` only bounds the upward scan (inclusive) so tests do not depend on the machine; default: scan to the filesystem root.
+        stop = Path(os.path.abspath(home)) if home else None
+        above = []
+        for d in root.parents:
+            above.append(d)
+            if d == stop:
+                break
+        outside = tuple(p.as_posix() for d in above for n in CLAUDE_NAMES if (p := d / n).is_file())
 
         def disk(rel: str) -> str | None:  # imports may point at non-candidate files (json, txt)
             try:
