@@ -45,8 +45,14 @@ CASES = [
 ]
 
 
+CASES += [
+    ("Wait 2.5 seconds", {"2.5", "2.5 s"}),
+    ("Allow 0.5 MB and 1.5-hour runs", {"0.5", "1.5", "0.5 mb", "1.5 h"}),
+]
+
+
 def test_cases_count():
-    assert len(CASES) == 40
+    assert len(CASES) == 42
 
 
 @pytest.mark.parametrize(("text", "expected"), CASES)

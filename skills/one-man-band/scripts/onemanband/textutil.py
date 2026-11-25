@@ -17,15 +17,15 @@ _STOP = {
 STOP_WORDS = frozenset(w for v in _STOP.values() for w in v.split())
 
 _NEG_WORDS = (
-    "not|no|never|without|don't|doesn't|can't|cannot|won't|shouldn't|mustn't|"
-    "non|mai|senza|nessun|nessuna|né|nunca|jamás|sin|ni|ne|pas|jamais|sans|nicht|kein|keine|keinen|nie|niemals|ohne"
+    "not|no|never|don't|doesn't|can't|cannot|won't|shouldn't|mustn't|"
+    "non|mai|nessun|nessuna|né|nunca|jamás|ni|ne|pas|jamais|nicht|kein|keine|keinen|nie|niemals"
 )
 _MUST_WORDS = (
-    "must|always|required|shall|never|don't|need to|have to|do not|must not|"
-    "deve|devi|dovete|sempre|obbligatorio|mai|bisogna|non usare|non usate|non utilizzare|"
-    "debe|debes|siempre|nunca|jamás|hay que|tienes que|no uses|no use|"
-    "doit|dois|devez|toujours|jamais|obligatoire|il faut|ne pas utiliser|"
-    "muss|musst|müssen|immer|nie|niemals|erforderlich|pflicht|nicht verwenden|nicht benutzen"
+    "must|always|required|shall|never|need to|have to|"
+    "deve|devi|dovete|sempre|obbligatorio|mai|bisogna|"
+    "debe|debes|siempre|nunca|jamás|hay que|tienes que|"
+    "doit|dois|devez|toujours|jamais|obligatoire|il faut|"
+    "muss|musst|müssen|immer|nie|niemals|erforderlich|pflicht"
 )
 _SHOULD_WORDS = (
     "should|prefer|preferably|recommended|ideally|try to|"
@@ -97,16 +97,19 @@ def has_negation(s: str) -> bool:
 
 def modality(s: str) -> str:
     t = normalize(s)
-    neg = bool(_NEG.search(t))
-    if _MUST.search(t):
-        return "must_not" if neg else "must"
-    if _AVOID.search(t):
+    neg = _NEG.search(t)
+    must = _MUST.search(t)
+    avoid = _AVOID.search(t)
+    if must:
+        return "must_not" if neg or (avoid and avoid.start() > must.start()) else "must"
+    if avoid:
         return "should_not"
     if _SHOULD.search(t):
         return "should_not" if neg else "should"
     if _MAY.search(t):
         return "must_not" if neg else "may"
-    return "info"
+    # a sentence-initial imperative negation ("Do not push") is a prohibition; a mid-sentence "is not" is not
+    return "should_not" if neg and t[: neg.start()].count(" ") <= 1 else "info"
 
 
 def strength(modality: str) -> int:

@@ -19,7 +19,9 @@ _VER = re.compile(r"(?<![\w.])v?\d+(?:\.\d+)+")
 _AT = re.compile(r"@\d+(?:\.\d+)*")
 _IMPORT = re.compile(r"@import[ \t]+['\"]?([^\s'\";]+)")
 _UNIT = re.compile(
-    r"\b(\d{1,9})[ -]?(spaces?|tabs?|characters?|chars?|lines?|words?|ms|mb|kb|gb|seconds?|secs?|minutes?|mins?|hours?|days?|s|h)\b", re.I
+    r"(?<![\w.])(\d{1,9}(?:\.\d{1,9})?)[ -]?(spaces?|tabs?|characters?|chars?|lines?|words?|ms|mb|kb|gb"
+    r"|seconds?|secs?|minutes?|mins?|hours?|days?|s|h)\b",
+    re.I,
 )
 _WS = re.compile(r"\s+")
 _LETTER = re.compile(r"[A-Za-z]")
