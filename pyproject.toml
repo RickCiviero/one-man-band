@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "one-man-band"
+version = "1.0.0"
+description = "One Man Band skill."
+requires-python = ">=3.11"
+dependencies = []
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+one-man-band = "onemanband.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "skills/one-man-band/scripts" }
+packages = ["onemanband", "onemanband.surfaces", "onemanband.writers"]
+package-data = { "onemanband" = ["registry.json", "topics.json"] }
+
+[tool.pytest.ini_options]
+pythonpath = ["skills/one-man-band/scripts"]
+testpaths = ["tests"]
+markers = ["pentest: penetration-test cases", "fuzz: property-based fuzzing", "probe: live probe cases"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 150
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
