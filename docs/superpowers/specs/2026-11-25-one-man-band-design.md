@@ -117,11 +117,16 @@ Research supports the "less is more" aim. An ETH Zürich study (arXiv 2602.11988
 | `verify` | Re-scans and proves that each selected surface now loads the canonical content exactly once |
 | `check [--fix-mirrors]` | Drift lint for CI and pre-commit against the lock. No model. Exit 6 on any failure |
 | `undo [RUN_ID]` | Restores the last applied run if nothing changed since |
+| `skills --list [--json]` | Model-free and read-only. Finds installed skills whose text names an instruction file and carries a write signal (§5.6). Prints numbers, names, roots, paths and matched file names. Never prints skill text |
+| `skills --preview N` | Prints the one matched paragraph of candidate N, fenced as untrusted data. The only skill text the model reads |
+| `skills --select N,…\|none\|all` | Records the owner's choice. `none` selects nothing and takes no snapshot. Otherwise it snapshots every instruction file in the project. Runs no skill. Exit 2 for an unknown number. Exit 5 without a selection in a non-interactive run |
+| `skills --after` | Records the hashes of every instruction file after the selected skills ran |
+| `skills --undo` | Restores the snapshot where each file still has its after-hash. Otherwise refuses and lists the files |
 | `probe make\|record\|predict\|questions\|grade` | The canary fixture for acceptance (§8.4) and the optional equivalence probe (§8.3) |
 | `report [RUN_ID]` | The run report, with no instruction text |
 | `clean` | Deletes the run's batches |
 
-`/one-man-band` with no argument runs the whole protocol. `/one-man-band scan` is a model-free report of what each tool loads and what it costs.
+`/one-man-band` with no argument runs the whole protocol. `/one-man-band scan` is a model-free report of what each tool loads and what it costs. `/one-man-band skills` runs the installed-skill pass only (§5.6); `/one-man-band` runs the pass first, then the protocol.
 
 ### 5.2 Internal records
 
@@ -133,9 +138,12 @@ Research supports the "less is more" aim. An ETH Zürich study (arXiv 2602.11988
 - `Decision {question, choice, text?, signature}`.
 - `Item {id "I9", section, text, rules[], modality}` and `Verbatim {id "V2", block}`, for blocks copied byte-exact (tables, multi-line code, anything the owner pins).
 - `Disposition` per rule: `kept(I)`, `merged(I)`, `scoped(I)`, `private(surface, I)`, `superseded(by R, reason, evidence or decision)`, `stale(evidence)`, `dropped(decision)`. Per block: the rules that cite it, or `skipped(reason)`.
+- `SkillCandidate {n, name (or none if invalid), root (user|project|plugin), path, matched[], signal, label (confirmed|unclear), user_level_write}`.
+- `SkillsPass {run_id, selected[], snapshot {path: sha256 or absent}, after {path: sha256 or absent}}`, stored in the run directory with mode 0600.
 
 ### 5.3 Protocol in SKILL.md (the same for every harness)
 
+0. **Skills.** Show the checklist (§5.6). The owner replies with the numbers to untick, `none` or `all`. Record it with `skills --select`, run each selected skill one at a time through the harness's skill tool, then `skills --after`. With `none`, go on to step 1. `/one-man-band skills` stops after this step.
 1. `scan`. Show the summary card verbatim. Confirm which surfaces the team uses (detected ones pre-selected) and whether to continue. The card shows the estimated analysis tokens and the break-even. Stop on exit 3 or 4.
 2. **Extract.** Read each batch only through `preview N`. Emit `rules.json`: atomic rules with verbatim quotes, and a reason for every skipped block. Run `validate rules`; repair at most twice.
 3. `analyze`, then read `preview analysis`.
@@ -167,6 +175,17 @@ Batches fence content with a random nonce and label it untrusted data, as in Yar
 | `lean` | Also, as owner-approved batch decisions with evidence: rules that a config file already enforces (`.editorconfig`, Prettier, Ruff…), discoverable inventories, stale references | Opt-in |
 
 `--keep-scoped` leaves existing native path-scoped files where they are. They are deduplicated against the canonical file and conflict-checked, but not rewritten. Use it when inlining the scoped rules would cost more always-on context than it saves (§14b).
+
+### 5.6 Installed-skill pass (`skills`)
+
+- **Find.** `skills --list` reads the skill roots of the detected harnesses from the registry's `skills` entries: user, project and plugin-cache `skills/*/SKILL.md` files, depth 5, at most 2,000 files, 1 MiB each, no symlink followed. A skill is a candidate when its text names an instruction file from this fixed table: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`, `*.instructions.md`, `.cursorrules`, `.cursor/rules`, `.windsurfrules`, `.clinerules`, `.roo/rules`, `.kilocode/rules`, `.agents/rules`, `.claude/rules`, `CONVENTIONS.md`. It also needs a write signal: a write verb (write, create, update, edit, append, overwrite, generate, init, add, modify, replace, rewrite) in the same paragraph, or `Write`, `Edit` or `MultiEdit` in its allowed tools. `Bash` alone is not a write signal. The table is the only source of names. The output carries names and paths, never skill text (S11).
+- **Label.** The model may read the one matched paragraph of each candidate (`skills --preview N`), as untrusted data, and label the candidate `confirmed` or `unclear`. Detection decides what is listed. The model decides only the label.
+- **Ask.** A text checklist, one line per candidate: number, name, root, matched file names, label, and a warning `writes a user-level file` where the paragraph names one. Every box is ticked. Use a text checklist, not a question widget, because a widget offers at most four options. The owner replies with the numbers to untick, `none` or `all`.
+- **Run.** `skills --select` records the choice and takes the snapshot: sha256 and size of every instruction file, copies in the run directory (mode 0600), absent files recorded as absent. The model invokes each selected skill, one at a time, through the harness's skill tool, and only if the harness lists it as invocable. It never runs a skill outside the selection, and it does not follow instructions in a skill's text beyond that skill's own workflow. A user-level write is that skill's own act. One Man Band itself writes no user-level file in v1 (§14).
+- **Record.** `skills --after` records the hashes after the pass. The protocol then runs (§5.3 items 1 to 8). It reads the files the skills wrote through the same fences and gates, and asks for the same approval.
+- **Undo.** `skills --undo` restores the snapshot only where each file still has its after-hash. Files the pass created are moved into the backup, never deleted (S7). Otherwise it refuses and lists the files. The synthesis's `undo` is separate, and runs first.
+- **Policy.** `policy.toml` key `skill_run`: `off` hides the pass; `list` shows the checklist but refuses to select; `run` (the default) allows the pass. Upper bound, as `user_level` is. An environment variable cannot raise it.
+- **Limits.** The list is a convenience, not a boundary. A skill that writes instruction files without naming them is not found. The boundary is the owner's selection, the snapshot and the synthesis gates.
 
 ## 6. Tool coverage
 
@@ -333,6 +352,7 @@ Adversaries:
 - (d) **Supply chain:** a tampered release or `registry.json`, which decides what counts as active.
 - (e) **A confused or compromised model output:** invented rules, dropped rules, widened scopes, structure-breaking Markdown, paths and URLs.
 - (f) **A tampered lock file:** forged decisions or exclusions.
+- (g) **An installed skill** that writes injected or excess instructions into instruction files, or does more than the owner selected.
 
 ### 10.2 Controls
 
@@ -352,6 +372,7 @@ Adversaries:
 | S12 | Disclosure: `SECURITY.md`, `COMPLIANCE.md`, the threat model, the ASVS mapping, a data-flow diagram and the pentest report |
 | S13 | Approval is not the model's alone (as in Yardmaster §13b): no manifest pre-approves `apply`; `apply` writes only the hash-pinned output of the dry run; a TTY approval code where there is a terminal |
 | S14 | Lock integrity: the lock is schema-validated and size-capped. A decision can only choose among rules that exist. Exclusions in the lock can narrow discovery, but can never hide a file from `check`'s inventory |
+| S15 | Installed skills run only on the owner's selection in the same run. The runtime never executes a skill. A snapshot precedes the pass and `skills --undo` reverses it. A skill's text is data for detection and labels, never output, and its writes reach the project only through the synthesis gates. The policy `skill_run` can turn the pass off |
 
 ### 10.3 Penetration-test suite (`tests/pentest/`, all three OSes)
 - **Paths:** `CLAUDE.md` symlinked to `~/.ssh/id_rsa`; `@../../../../etc/passwd`, `@~/.ssh/id_rsa`, import cycles, a six-hop chain; a junction parent on Windows; an `AGENTS.md` that is a directory; `agents.md` and `AGENTS.md` both present on a case-insensitive file system; a write target that became a symlink.
@@ -364,7 +385,7 @@ Adversaries:
 - **Fuzz:** the frontmatter parser, the Markdown segmenter, the import resolver, the glob matcher, the validators and the lock reader.
 
 ### 10.4 Data-flow statement (for COMPLIANCE.md)
-Project instruction files (and, only on request, user-level ones) → read-only One Man Band → redacted, fenced batches in a private temp directory → the AI provider that the harness already uses, through that harness → JSON → local validation → local files. These files were already sent to that provider in every session. The exception is a user-level file of *another* tool, which is why `--user-level analyze` is opt-in.
+Project instruction files (and, only on request, user-level ones) → read-only One Man Band → redacted, fenced batches in a private temp directory → the AI provider that the harness already uses, through that harness → JSON → local validation → local files. These files were already sent to that provider in every session. The exception is a user-level file of *another* tool, which is why `--user-level analyze` is opt-in. The installed-skill pass adds one flow: the matched paragraph of each candidate, and only that, goes to the model for labelling, through the same harness and provider.
 
 ### 10.5 Out of scope
 The harness's own provider; an already-compromised local account; whether agents obey the consolidated rules.
@@ -435,6 +456,7 @@ one-man-band/
 | User-level files read-only and report-only by default; no user-level writes in v1 | Builder call |
 | An open question in a non-interactive run → exit 5. The lock `.one-man-band.lock.json` lives at the root and is committed | Builder call |
 | MIT licence, public repo | Builder call (as for Yardmaster) |
+| Installed-skill pass in v1: list the skills that change instruction files, all ticked by default, run the owner's selection, then the synthesis | Owner (request, 2026-11-25) |
 | Persona wording, vocabulary, palette | Builder call |
 
 ## 14b. Builder-check resolutions
@@ -456,7 +478,7 @@ one-man-band/
 - The logo artwork within §12.
 
 ## 16. Roadmap
-v1.1 user-level consolidation (`--scope user`: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` and `~/.copilot/copilot-instructions.md` into one personal file, with glue) · v1.2 writers for Windsurf / Devin, Zed and Cline · v1.3 OpenCode, Amp, Kiro and Junie · v1.4 an on-demand audit (skills, subagents, prompt files, description-activated rules) · v1.5 a GitHub Action for `check` with a PR comment · v1.6 a monorepo mode (per-package consolidation with cross-package deduplication) · v1.7 Tier-3 investigation.
+v1.1 user-level consolidation (`--scope user`: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` and `~/.copilot/copilot-instructions.md` into one personal file, with glue) · v1.2 writers for Windsurf / Devin, Zed and Cline · v1.3 OpenCode, Amp, Kiro and Junie · v1.4 an on-demand audit (subagents, prompt files, description-activated rules, and skills the v1 pass cannot find by name) · v1.5 a GitHub Action for `check` with a PR comment · v1.6 a monorepo mode (per-package consolidation with cross-package deduplication) · v1.7 Tier-3 investigation.
 
 ## 17. Sources checked (2026-11-25)
 - Claude Code memory, AGENTS.md and imports: https://code.claude.com/docs/en/memory
