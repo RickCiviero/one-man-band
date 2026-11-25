@@ -21,11 +21,11 @@ _NEG_WORDS = (
     "non|mai|nessun|nessuna|né|nunca|jamás|ni|ne|pas|jamais|nicht|kein|keine|keinen|nie|niemals"
 )
 _MUST_WORDS = (
-    "must|always|required|shall|never|need to|have to|"
-    "deve|devi|dovete|sempre|obbligatorio|mai|bisogna|"
+    "must|always|required|shall|never|don't|need to|have to|do not|must not|"
+    "deve|devi|dovete|sempre|obbligatorio|mai|bisogna|non usare|non usate|non utilizzare|"
     "debe|debes|siempre|nunca|jamás|hay que|tienes que|"
-    "doit|dois|devez|toujours|jamais|obligatoire|il faut|"
-    "muss|musst|müssen|immer|nie|niemals|erforderlich|pflicht"
+    "doit|dois|devez|toujours|jamais|obligatoire|il faut|ne pas utiliser|"
+    "muss|musst|müssen|immer|nie|niemals|erforderlich|pflicht|nicht verwenden|nicht benutzen"
 )
 _SHOULD_WORDS = (
     "should|prefer|preferably|recommended|ideally|try to|"
