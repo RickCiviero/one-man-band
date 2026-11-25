@@ -20,7 +20,7 @@ packages = ["onemanband", "onemanband.surfaces", "onemanband.writers"]
 package-data = { "onemanband" = ["registry.json", "topics.json"] }
 
 [tool.pytest.ini_options]
-pythonpath = ["skills/one-man-band/scripts"]
+pythonpath = ["skills/one-man-band/scripts", "tools", "tests"]
 testpaths = ["tests"]
 markers = ["pentest: penetration-test cases", "fuzz: property-based fuzzing", "probe: live probe cases"]
 
