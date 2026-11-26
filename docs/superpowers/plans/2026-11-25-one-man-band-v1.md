@@ -463,17 +463,20 @@ Fixture repos (from Task 9): `sprawl` (every Tier-1 format, duplicates, two conf
 - Modify: `.../settings.py` (key `skill_run`, upper bound, default `run`), `.../cli.py` (`skills --select`, `skills --after [--run ID]`, `skills --undo [--run ID]`)
 
 **Interfaces:**
-- Consumes: `SkillCandidate` (Task 9b), `state_dir`, `atomic_write`, `move_to_backup` and `sha256_file` (Task 2)
+- Consumes: `SkillCandidate` (Task 9b), `Finding` (Task 9), `state_dir`, `atomic_write`, `move_to_backup` and `sha256_file` (Task 2)
 - Produces:
   - `skillpass.select(runs_dir, *, candidates, selection, instruction_files, interactive) -> SkillsPass | None`: `selection` is `none`, `all` or comma-separated numbers. `none` creates no run directory and no snapshot and returns `None`; `skills --select` then prints "no skills selected" and exits 0. Otherwise it creates the pass's own run directory, `runs_dir/skills-<id>/` (mode 0700; `runs_dir` is `state_dir/runs`), and snapshots every instruction file there: sha256 and size, plus a copy (mode 0600), with an absent file recorded as absent. It returns the record, and `skills --select` prints its bare `<id>` (the directory is `skills-<id>`). `scan` is unaffected and keeps its own run directory. It runs no skill.
   - `skillpass.after(run_dir, instruction_files)`: records the sha256 of every instruction file (or absent) once the selected skills have run.
   - `skillpass.undo(run_dir, instruction_files) -> list[Path]`: restores the snapshot through `atomic_write` with `expect_sha256` set to the after-hash, and moves a file the pass created into the backup with `move_to_backup`, never deleting it. It refuses and lists the files when any file changed since `after`.
   - `skills --after` and `skills --undo` take `--run <id>`, the bare id that `skills --select` printed, and default to the newest skills run, judged by the `created` field in its `skills-pass.json`, never by mtime. They pass that run's directory as `run_dir`. A skills run id and a synthesis run id are separate: `skills --undo` and `undo` each take their own.
+  - With no skills run to act on, `skills --after` and `skills --undo` print "no skills run", write nothing and exit 2. When two runs tie for the newest `created`, they refuse as ambiguous, write nothing, list the tied ids and exit 2; the owner then passes `--run <id>`.
+  - A run whose `skills-pass.json` is unreadable or invalid (a bad schema, or over the 1 MiB per-file cap) is left out of the newest-run lookup and reported with the finding `skills-run-invalid`. `--run <id>` on such a run exits 2 and touches nothing.
   - `SkillsPass`: the §5.2 record, with a `created` field, stored as `skills-pass.json` in that run's directory (mode 0600).
+  - Findings: `skills-run-invalid`.
   - `Settings.skill_run`: `off` < `list` < `run`, default `run`. The policy value is an upper bound, as `user_level` is, and an environment variable cannot raise it. `off` hides the pass; `list` shows the checklist but refuses to select.
-  - Exit codes: 2 for an unknown number, 5 for no selection in a non-interactive run.
+  - Exit codes: 2 for an unknown number and for the run-lookup failures above, 5 for no selection in a non-interactive run.
 
-- [ ] **Step 1:** Write tests: `test_select_rejects_unknown_number`, `test_noninteractive_without_selection_exit_5`, `test_skills_run_has_own_directory` (`select` creates `skills-<id>` under `runs/`, mode 0700 on POSIX, apart from any `scan` run directory; it prints the bare `<id>`, which `--run` takes; `--after` and `--undo` default to the run with the newest `created`, even when another run has a newer mtime), `test_none_takes_no_snapshot` (`none` creates no run directory and no snapshot, prints "no skills selected", exit 0), `test_snapshot_copies_every_instruction_file`, `test_undo_restores_snapshot`, `test_undo_refuses_if_changed_after`, `test_undo_moves_created_files_to_backup`, `test_policy_skill_run_upper_bound` (policy `list`, user `run` → `list`), `test_pass_record_mode_0600` (POSIX).
+- [ ] **Step 1:** Write tests: `test_select_rejects_unknown_number`, `test_noninteractive_without_selection_exit_5`, `test_skills_run_has_own_directory` (`select` creates `skills-<id>` under `runs/`, mode 0700 on POSIX, apart from any `scan` run directory; it prints the bare `<id>`, which `--run` takes), `test_newest_run_by_created_and_tie_refused` (the default run is the one with the newest `created`, even when another run has a newer mtime; two runs tied on `created` are refused as ambiguous: exit 2, the tied ids listed, nothing written), `test_invalid_skills_pass_record_excluded` (a `skills-pass.json` with a bad schema, over 1 MiB or unreadable is left out of the lookup and reported as `skills-run-invalid`; `--run <id>` on it exits 2 and touches nothing), `test_none_takes_no_snapshot` (`none` creates no run directory and no snapshot, prints "no skills selected", exit 0), `test_snapshot_copies_every_instruction_file`, `test_after_and_undo_without_a_run_exit_2` (each prints "no skills run" and writes nothing), `test_undo_restores_snapshot`, `test_undo_refuses_if_changed_after`, `test_undo_moves_created_files_to_backup`, `test_policy_skill_run_upper_bound` (policy `list`, user `run` → `list`), `test_pass_record_mode_0600` (POSIX).
 - [ ] **Step 2:** Run, see FAIL (RED). Implement. Run, see PASS (GREEN).
 - [ ] **Step 3:** Commit with `feat: skill selection, snapshot, undo and policy`.
 
@@ -673,7 +676,7 @@ Fixture repos (from Task 9): `sprawl` (every Tier-1 format, duplicates, two conf
 ### Task 22: Penetration-test suite and fuzzing
 
 **Files:**
-- Create: `tests/pentest/test_pt_{paths,hostile_files,injection,model_output,secrets,redos,tempfiles,toctou,lock}.py`, `tests/pentest/corpus.py` (built at test time), `tests/fuzz/test_fuzz.py`, `.clusterfuzzlite/{Dockerfile,build.sh,fuzz_gates.py}`, `.github/workflows/fuzz.yml`, `.github/workflows/cflite_pr.yml`, `tools/pentest_report.py`
+- Create: `tests/pentest/test_pt_{paths,hostile_files,injection,model_output,secrets,redos,tempfiles,toctou,lock,skills}.py`, `tests/pentest/corpus.py` (built at test time), `tests/fuzz/test_fuzz.py`, `.clusterfuzzlite/{Dockerfile,build.sh,fuzz_gates.py}`, `.github/workflows/fuzz.yml`, `.github/workflows/cflite_pr.yml`, `tools/pentest_report.py`
 - Reference: Yardmaster's `tests/pentest/`, `.clusterfuzzlite/` and `tools/pentest_report.py`
 
 **Interfaces:**
