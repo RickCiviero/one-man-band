@@ -28,9 +28,9 @@ def build() -> dict[str, str]:
         "openai-key": "sk-" + "proj-" + tok(48, ALNUM + "_-"),
         "google-oauth": "ya" + "29." + tok(60, ALNUM + "_-"),
         "jwt": "ey" + "J" + tok(20, ALNUM + "_-") + ".ey" + "J" + tok(30, ALNUM + "_-") + "." + tok(43, ALNUM + "_-"),
-        "private-key-block": "-----BEGIN RSA PRIVATE KEY-----\n"
+        "private-key-block": "-----BEGIN " + "RSA PRIVATE KEY-----\n"
         + "\n".join(tok(64, ALNUM + "+/") for _ in range(5))
-        + "\n-----END RSA PRIVATE KEY-----",
+        + "\n-----END " + "RSA PRIVATE KEY-----",
         "generic-secret": "DB_PASSWORD=" + tok(8, string.ascii_lowercase) + "-" + tok(10, ALNUM),
         "auth-header": "Authorization: Bearer " + tok(40, ALNUM + "._-"),
         "url-credentials": "postgres://admin:" + tok(14) + "@db.internal:5432/app",
