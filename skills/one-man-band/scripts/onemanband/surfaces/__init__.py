@@ -4,10 +4,12 @@ import posixpath
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
-from .. import imports
+from .. import frontmatter, imports
+from ..safe_io import read_text
 from ..scope import Scope, _split_commas, glob_match, scope_of
 from ..view import ProjectView
 
@@ -153,6 +155,46 @@ def read_noting(view: ProjectView, rel: str) -> str | None:
     return text
 
 
+CAP = 1_048_576  # the per-file cap of the project reader
+
+
+def is_dir(view: ProjectView, rel: str) -> bool:
+    """True when `rel` is a directory of the project: a view file lies under it, or the disk says so (a directory holding no .md file, say
+    only `.txt` rules, shows nothing in the view). A stat, not a read."""
+    if any(f.startswith(rel + "/") for f in view.files):
+        return True
+    try:
+        return (view.root / rel).is_dir()
+    except OSError:  # `is_dir` swallows only some errnos; a name the file system cannot look up is not a directory of ours
+        return False
+
+
+def read_user(view: ProjectView, path: Path) -> str | None:
+    """The text of a user-level file. It lies outside the project root, so `view.read` cannot serve it; the cap is the project reader's.
+    When it cannot be read a finding says why (`oversized`, else `unreadable`) and the result is None."""
+    try:
+        return read_text(path, max_bytes=CAP)
+    except OSError:
+        try:
+            big = path.stat().st_size > CAP
+        except OSError:
+            big = False
+        why = "oversized" if big else "unreadable"
+        view.add(why, path.as_posix(), "warn", _UNREAD[why])
+        return None
+
+
+def parse_noting(view: ProjectView, f: str, text: str) -> tuple[dict, bool]:
+    """Frontmatter of a file that is not in the view (a user-level file) as (fields, broken); trouble gives the finding the view gives its files."""
+    try:
+        fm, _, _, broken = frontmatter.parse(text)
+    except frontmatter.FrontmatterError:
+        fm, broken = {}, True
+    if broken:
+        view.add("frontmatter-broken", f, "warn", "frontmatter is unclosed or unsupported")
+    return fm, broken
+
+
 def expand_imports(view: ProjectView, out: Collector, src: str, state: str, dialect: str) -> list[str]:
     """Follow the `@` imports of `src` for a dialect other than Claude's. Each target is added in its parent's state, via the parent;
     one the surface already reads is a double load (see add_load). Cycles and too-deep chains are cut by `imports.resolve`.
@@ -180,7 +222,7 @@ def expand_imports(view: ProjectView, out: Collector, src: str, state: str, dial
     return got
 
 
-from . import antigravity, claude_code, codex, copilot, cursor, gemini  # noqa: E402  (after the types they import)
+from . import antigravity, claude_code, cline, codex, copilot, cursor, gemini, generic, windsurf, zed  # noqa: E402  (after the types they import)
 
 RESOLVERS: dict[str, Resolver] = {
     "claude-code": claude_code.resolve,
@@ -192,4 +234,8 @@ RESOLVERS: dict[str, Resolver] = {
     "cursor": cursor.resolve,
     "gemini-cli": gemini.resolve,
     "antigravity": antigravity.resolve,
+    "windsurf": windsurf.resolve,
+    "zed": zed.resolve,
+    "cline": cline.resolve,
+    **{sid: partial(generic.resolve, surface=sid) for sid in generic.IDS},  # opencode, amp, kiro, junie and Tier 3: the registry drives them
 }

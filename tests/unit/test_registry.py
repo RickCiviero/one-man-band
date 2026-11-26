@@ -60,3 +60,19 @@ def test_registry_records_the_docs_task7_read():
     for sid in ("copilot-cli", "copilot-github", "copilot-vscode", "copilot-instructions-only", "gemini-cli"):
         assert any("mirror" in n for n in reg.surface(sid)["notes"]), sid  # a mirror is labelled as one
     assert any(".md or .mdc" in n for n in reg.surface("gemini-cli")["notes"])
+
+
+def test_registry_records_the_docs_task8_read():
+    reg = load_registry()
+    zed, cline, wind, junie = (reg.surface(s) for s in ("zed", "cline", "windsurf", "junie"))
+    assert any("prompts.rs" in u for u in zed["sources"]) and any("agent.rs" in u for u in zed["sources"])
+    assert any("mirror" in n for n in zed["notes"])  # zed.dev/docs/ai/rules gave a 404: the copy in the repository is labelled as the mirror it is
+    assert any("cline-rules.mdx" in u for u in cline["sources"]) and any("fails open" in n for n in cline["notes"])
+    assert [(e["pattern"], e["walk"]) for e in cline["project"][:2]] == [(".clinerules/*.md", "root"), (".cline/rules/*.md", "root")]  # direct children only
+    assert ".clinerules" in {e["pattern"] for e in cline["project"]}  # the single legacy file
+    assert "~/.devin/rules/*.md" in {e["pattern"] for e in wind["user"]} and any("only .devin/global_rules.md loads" in n for n in wind["notes"])
+    for sid in ("opencode", "amp"):  # the docs: from the working directory up; CLAUDE.md (Amp: AGENT.md too) only where a directory has no AGENTS.md
+        entries = reg.surface(sid)["project"]
+        assert {e["walk"] for e in entries} == {"ancestors"} and {e["kind"] for e in entries if e["pattern"] != "AGENTS.md"} == {"fallback"}
+        assert any("opencode.ai" in u or "ampcode.com" in u for u in reg.surface(sid)["sources"])
+    assert any("did not resolve" in n for n in junie["notes"])  # the Junie pages could not be reached: said so, not guessed

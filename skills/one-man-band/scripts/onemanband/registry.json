@@ -801,6 +801,16 @@
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
+    },
+    {
+     "pattern": "~/.devin/rules/*.md",
+     "kind": "rule",
+     "walk": "root",
+     "activation": "scoped",
+     "frontmatter": [
+      "trigger"
+     ],
+     "imports": "none"
     }
    ],
    "managed": [],
@@ -816,7 +826,10 @@
     "https://docs.devin.ai/desktop/devin-local/customizations.md"
    ],
    "notes": [
-    "Precedence not documented."
+    "Precedence between files is not documented; the order the resolver reports is only a reading order.",
+    "Docs re-read 2026-11-26 (docs.devin.ai, customizations): AGENTS.md, AGENTS.local.md and AGENT.md are all read as always-on rules at the workspace root and in each directory down to the working directory, with no precedence among them.",
+    "When both global_rules.md files exist, only .devin/global_rules.md loads. Rule files in both .devin/rules/ and .windsurf/rules/ load. The legacy files (.windsurf/rules, .windsurf/global_rules.md, .windsurfrules) are imported by default.",
+    "Not in the docs, so read narrowly: a rule with no trigger is manual, an unknown trigger is manual with a finding, a glob rule without usable globs is scoped (never widened), model_decision is on-demand, and only the root rule folders are read, flat (a file below them is not-loaded)."
    ]
   },
   "zed": {
@@ -907,10 +920,17 @@
    "precedence": "none",
    "verified": false,
    "sources": [
-    "https://zed.dev/docs/ai/rules"
+    "https://zed.dev/docs/ai/rules",
+    "https://github.com/zed-industries/zed/blob/a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281/docs/src/ai/rules.md",
+    "https://github.com/zed-industries/zed/blob/a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281/crates/prompt_store/src/prompts.rs",
+    "https://github.com/zed-industries/zed/blob/a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281/crates/agent/src/agent.rs"
    ],
    "notes": [
-    "Only the first match at the top level of the worktree is read."
+    "Only the first match at the top level of the worktree is read.",
+    "Source read 2026-11-26 (zed-industries/zed at a3ce8d5): RULES_FILE_NAMES lists the nine names in this order and the loader takes the first whose entry is a file. A directory is skipped (the source says a .clinerules directory is not supported) and nothing checks that the file is non-empty, so an empty .rules still hides the rest. The text is trimmed.",
+    "zed.dev/docs/ai/rules returned HTTP 404 on 2026-11-26. docs/src/ai/rules.md in the Zed repository (a mirror, not the published page) lists the same names and says the first matching file is used.",
+    "A shadowed file with the same text as the winner (line endings and outer whitespace ignored) gets dup_of: the mirror read first is harmless [builder call, pending the probe].",
+    "Not modelled: Zed also reads a personal ~/.config/zed/AGENTS.md (or the platform equivalent) and puts it before the project rules; the spec lists only the Rules Library as user level."
    ]
   },
   "cline": {
@@ -918,23 +938,33 @@
    "tool": "Cline",
    "project": [
     {
-     "pattern": ".clinerules/**/*.md",
+     "pattern": ".clinerules/*.md",
      "kind": "rule",
-     "walk": "recursive",
+     "walk": "root",
      "activation": "scoped",
      "frontmatter": [
-      "paths"
+      "paths",
+      "disabled"
      ],
      "imports": "none"
     },
     {
-     "pattern": ".cline/rules/**/*.md",
+     "pattern": ".cline/rules/*.md",
      "kind": "rule",
-     "walk": "recursive",
+     "walk": "root",
      "activation": "scoped",
      "frontmatter": [
-      "paths"
+      "paths",
+      "disabled"
      ],
+     "imports": "none"
+    },
+    {
+     "pattern": ".clinerules",
+     "kind": "legacy",
+     "walk": "root",
+     "activation": "always",
+     "frontmatter": [],
      "imports": "none"
     },
     {
@@ -998,10 +1028,18 @@
    "precedence": "earlier-wins",
    "verified": false,
    "sources": [
-    "https://docs.cline.bot/features/cline-rules"
+    "https://docs.cline.bot/features/cline-rules",
+    "https://github.com/cline/cline/blob/2a0f0485807a95c181bf8077da5689101f8b3cb1/docs/customization/cline-rules.mdx",
+    "https://github.com/cline/cline/blob/2a0f0485807a95c181bf8077da5689101f8b3cb1/apps/vscode/src/core/context/instructions/user-instructions/rule-conditionals.ts",
+    "https://github.com/cline/cline/blob/2a0f0485807a95c181bf8077da5689101f8b3cb1/apps/vscode/src/core/context/instructions/user-instructions/frontmatter.ts",
+    "https://github.com/cline/cline/blob/2a0f0485807a95c181bf8077da5689101f8b3cb1/apps/vscode/src/core/context/instructions/user-instructions/cline-rules.ts"
    ],
    "notes": [
-    "Workspace rules win over global rules. On Windows the Documents folder can be under OneDrive."
+    "Workspace rules win over global rules. On Windows the Documents folder can be under OneDrive.",
+    "Docs re-read 2026-11-26 (docs.cline.bot, and docs/customization/cline-rules.mdx in the Cline repository): a rule without frontmatter is always active; paths is a list of globs and the rule is active when any matches; paths: [] never activates; frontmatter that cannot be parsed fails open (the rule is active, its raw content is read). The resolver follows all of it.",
+    "Source read 2026-11-26 (cline/cline at 2a0f048), not in the docs: a paths value that is not a non-empty list of strings is ignored, so the rule would be always on; the resolver reads it as scoped with a finding and never widens. disabled: true, or enabled: false when disabled is absent, switches a rule off (the resolver says not-loaded).",
+    "Source: the SDK rule loader reads only the files directly inside a rules directory, while the older extension loader also lists subfolders, and .clinerules/workflows, hooks and skills hold no rules. The resolver takes the narrower reading: direct children only, a file below is not-loaded (reason nested-rule). Rule files may also be .markdown or .txt; only .md files are scanned.",
+    "Source: a single .clinerules file is still read as a legacy rule file (resolved as always, reason unverified); the documented layout is the directory. Cline also detects .cursor/rules/*.mdc, which is not modelled. The SDK loader may drop a rule whose frontmatter cannot be parsed instead of failing open: a probe question."
    ]
   },
   "opencode": {
@@ -1011,7 +1049,7 @@
     {
      "pattern": "AGENTS.md",
      "kind": "root",
-     "walk": "root",
+     "walk": "ancestors",
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
@@ -1019,7 +1057,7 @@
     {
      "pattern": "CLAUDE.md",
      "kind": "fallback",
-     "walk": "root",
+     "walk": "ancestors",
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
@@ -1037,10 +1075,13 @@
    "verified": false,
    "sources": [
     "https://agents.md/",
-    "https://www.developersdigest.tech/reference/instruction-files"
+    "https://www.developersdigest.tech/reference/instruction-files",
+    "https://opencode.ai/docs/rules/"
    ],
    "notes": [
-    "Third-party summaries, unverified."
+    "Docs read 2026-11-26 (opencode.ai/docs/rules): every AGENTS.md from the working directory up toward the home directory is read (outside the home directory it stops at the project root); in any directory without an AGENTS.md, CLAUDE.md is read instead. Files below the working directory load when the agent reads that area.",
+    "Not modelled: the global ~/.config/opencode/AGENTS.md (else ~/.claude/CLAUDE.md), which loads first.",
+    "Seeded from third-party summaries (see sources), then checked against the docs above."
    ]
   },
   "amp": {
@@ -1050,7 +1091,7 @@
     {
      "pattern": "AGENTS.md",
      "kind": "root",
-     "walk": "root",
+     "walk": "ancestors",
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
@@ -1058,7 +1099,7 @@
     {
      "pattern": "AGENT.md",
      "kind": "fallback",
-     "walk": "root",
+     "walk": "ancestors",
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
@@ -1066,7 +1107,7 @@
     {
      "pattern": "CLAUDE.md",
      "kind": "fallback",
-     "walk": "root",
+     "walk": "ancestors",
      "activation": "always",
      "frontmatter": [],
      "imports": "none"
@@ -1084,10 +1125,13 @@
    "verified": false,
    "sources": [
     "https://agents.md/",
-    "https://www.developersdigest.tech/reference/instruction-files"
+    "https://www.developersdigest.tech/reference/instruction-files",
+    "https://ampcode.com/docs/customize/agents-md"
    ],
    "notes": [
-    "Third-party summaries, unverified."
+    "Docs read 2026-11-26 (ampcode.com/docs/customize/agents-md): AGENTS.md in the working directory (or the workspace roots) and its parent directories up to $HOME is always included; if a directory has no AGENTS.md but has AGENT.md or CLAUDE.md, that file is included instead. Which of the two wins when both exist is not stated, so both are read. AGENTS.md files below load when the agent reads a file in that subtree.",
+    "Not modelled: $HOME/.config/amp/AGENTS.md, $HOME/.config/AGENTS.md and the system-wide ampcode AGENTS.md files, all always included.",
+    "Seeded from third-party summaries (see sources), then checked against the docs above."
    ]
   },
   "kiro": {
@@ -1123,10 +1167,14 @@
    "verified": false,
    "sources": [
     "https://agents.md/",
-    "https://www.developersdigest.tech/reference/instruction-files"
+    "https://www.developersdigest.tech/reference/instruction-files",
+    "https://kiro.dev/docs/steering/"
    ],
    "notes": [
-    "Third-party summaries, unverified."
+    "Docs read 2026-11-26 (kiro.dev/docs/steering): workspace steering files live in .kiro/steering/ and global ones in ~/.kiro/steering/; each has an inclusion mode in its frontmatter: always (the default), fileMatch (with fileMatchPattern), manual or auto. Kiro CLI V1 and V2 load only always files automatically.",
+    "AGENTS.md is read from the global steering folder, the workspace root and subdirectories, and is always included (it has no inclusion modes).",
+    "The resolver reads every steering file as always, an upper bound, and only the root AGENTS.md; the inclusion modes and the nested and global files are not modelled.",
+    "Seeded from third-party summaries (see sources), then checked against the docs above."
    ]
   },
   "junie": {
@@ -1157,7 +1205,8 @@
     "https://www.developersdigest.tech/reference/instruction-files"
    ],
    "notes": [
-    "Third-party summaries, unverified."
+    "Third-party summaries, unverified.",
+    "Docs not reached on 2026-11-26: www.jetbrains.com and junie.jetbrains.com did not resolve from the build machine, so this entry was not re-checked."
    ]
   },
   "roo": {
