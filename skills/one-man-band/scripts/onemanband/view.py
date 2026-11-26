@@ -35,6 +35,10 @@ def is_candidate(rel: str) -> bool:
     return rel.lower().endswith((".md", ".mdc")) or rel in SETTINGS
 
 
+def _never(rel: str) -> str | None:
+    return None
+
+
 @dataclass
 class ProjectView:
     root: Path
@@ -43,6 +47,7 @@ class ProjectView:
     gitmodules: tuple[str, ...] = ()
     parent_claude_files: tuple[str, ...] = ()  # CLAUDE files strictly above the root (absolute, `/`-separated)
     findings: list[Finding] = field(default_factory=list)
+    unread: Callable[[str], str | None] = _never  # why `read` gave None: "link", "oversized" or "unreadable"; None for a missing file
 
     @classmethod
     def from_texts(
@@ -54,9 +59,10 @@ class ProjectView:
         parent_claude_files: tuple[str, ...] = (),
         findings: list[Finding] | None = None,
         fallback: Callable[[str], str | None] | None = None,
+        unread: Callable[[str], str | None] = _never,
     ) -> "ProjectView":
         view = cls(Path(root), {}, lambda rel: texts.get(rel) if rel in texts else (fallback(rel) if fallback else None),
-                   tuple(gitmodules), tuple(parent_claude_files), list(findings or []))
+                   tuple(gitmodules), tuple(parent_claude_files), list(findings or []), unread)
         for rel, text in texts.items():
             fm, broken = {}, False
             if rel.lower().endswith((".md", ".mdc")):
@@ -121,7 +127,16 @@ class ProjectView:
                 return None
             return got[0] if got else None
 
-        return cls.from_texts(root, texts, gitmodules=mods, parent_claude_files=outside, findings=findings, fallback=disk)
+        def unread(rel: str) -> str | None:  # for a path `disk` could not read: the finding code, or None when the file is just missing
+            try:
+                got = read_instruction(root / rel, root=root)
+            except UnsafePathError:
+                return "link"
+            except OSError:
+                return "unreadable" if os.path.lexists(root / rel) else None
+            return "oversized" if got is None else None
+
+        return cls.from_texts(root, texts, gitmodules=mods, parent_claude_files=outside, findings=findings, fallback=disk, unread=unread)
 
     def add(self, code: str, path: str, severity: str, detail: str, line: int | None = None) -> None:
         self.findings.append(Finding(code, path, line, severity, detail))  # type: ignore[arg-type]

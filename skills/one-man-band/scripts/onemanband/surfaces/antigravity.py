@@ -7,7 +7,7 @@ Any file over 24,000 bytes after include expansion is cut there (finding `trunca
 from .. import frontmatter, paths
 from ..safe_io import read_text
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, expand_imports, matches_touched, safe_scope, where
+from . import Activation, Collector, ResolveContext, add_load, expand_imports, matches_touched, safe_scope, where
 
 NAME = "antigravity"
 LIMIT = 24_000
@@ -66,7 +66,7 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
     out = Collector(NAME)
     w = where(view, ctx)  # `touched` only matters for `glob` rules: files below the workspace load nothing
     cwd, ws = w.cwd_dirs[-1], set(w.cwd_dirs)
-    loaded: set[str] = set()
+    native: set[str] = set()  # files the walk evaluated itself, as opposed to files only an import reached
 
     gem = paths.home_dir(ctx.env) / ".gemini"
     for u in paths.tool_user_files(ctx.env, ctx.platform).get(NAME, []):  # global files: user level
@@ -95,21 +95,21 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
 
     known = [(c[0].count("/") + 1 if c[0] else 0, c[1], f, c) for f in sorted(view.files) if (c := _classify(f))]
     for _, _, f, (base, _, kind) in sorted(known):  # from the repo root down to the workspace
-        if f in loaded or kind == "nested-rule" or base not in ws:
+        if kind == "nested-rule" or base not in ws:
             continue
-        loaded.add(f)
+        native.add(f)
         vf = view.files[f]
         state, reason = "always", None
         if kind == "rule":
             state, reason = _rule(view, f, vf.frontmatter, vf.broken, w.touched, ctx.platform)
-        out.add(f, state, reason=reason)
+        add_load(view, out, f, state, reason=reason)  # a file an import already inlined is a double load
         if state != "not-loaded":
-            inlined = expand_imports(view, out, f, state, "antigravity", loaded)
+            inlined = expand_imports(view, out, f, state, "antigravity")
             # shortcut: each import edge counts once and the `@[label](path)` text is not subtracted; exact offsets need the real expansion
             _check_size(view, f, vf.size + sum(_body_size(view, t) for t in inlined))
 
     for _, _, f, (base, _, kind) in sorted(known):  # known files the surface does not read from this workspace
-        if f in loaded:
+        if f in native or out.first_load(f):  # evaluated above, or inlined by an import
             continue
         below = not cwd or base == cwd or base.startswith(cwd + "/")
         out.add(f, "not-loaded", reason="nested-rule" if kind == "nested-rule" else "below-workspace" if below else "off-path")

@@ -37,14 +37,29 @@ class ResolveContext:
 Resolver = Callable[[ProjectView, ResolveContext], list[Activation]]
 
 
+LOADING = ("always", "scoped", "on-demand", "manual")  # the states in which a file is read when its conditions hold
+
+
 class Collector:
     """Builds the activation list and numbers it in load order."""
 
     def __init__(self, surface: str) -> None:
         self.surface, self.items = surface, []
+        self._first: dict[str, Activation] = {}  # the first activation of each file that is read in some state
+        self._seen: set[str] = set()
 
     def add(self, file: str, state: str, *, via: str | None = None, dup_of: str | None = None, reason: str | None = None) -> None:
-        self.items.append(Activation(file, self.surface, state, via, len(self.items), dup_of, reason))
+        a = Activation(file, self.surface, state, via, len(self.items), dup_of, reason)
+        self.items.append(a)
+        self._seen.add(file)
+        if state in LOADING:
+            self._first.setdefault(file, a)
+
+    def first_load(self, file: str) -> Activation | None:
+        return self._first.get(file)
+
+    def has(self, file: str) -> bool:
+        return file in self._seen
 
 
 def safe_scope(view: ProjectView, path: str, fm: dict, kind: str) -> Scope | None:
@@ -108,8 +123,39 @@ def matches_touched(globs: Iterable[str], touched: list[str], platform: str) -> 
     return False
 
 
-def expand_imports(view: ProjectView, out: Collector, src: str, state: str, dialect: str, loaded: set[str]) -> list[str]:
-    """Follow the `@` imports of `src` for a dialect other than Claude's: each target loads once, in its parent's state, via the parent.
+def _how(via: str | None) -> str:
+    return f"imported by {via}" if via else "read directly"
+
+
+def add_load(view: ProjectView, out: Collector, f: str, state: str, *, via: str | None = None, reason: str | None = None) -> None:
+    """Add the activation of a file the surface reads. When it already reads that file (an import plus a native load, or two imports)
+    the new activation is kept, with reason `double-load` and a `double-load` finding: a repeated load counts as a duplicate until a
+    probe shows the tool de-duplicates it (spec, Review Focus 2). `dup_of` stays None here: the documented de-duplication is for
+    identical copies in different files, which the Copilot CLI resolver models itself.
+    """
+    first = out.first_load(f) if state in LOADING else None
+    if first:
+        detail = f"loaded twice ({_how(first.via)} and {_how(via)}); a duplicate until a probe shows {out.surface} de-duplicates it"
+        view.add("double-load", f, "warn", detail)
+        reason = "double-load"
+    out.add(f, state, via=via, reason=reason)
+
+
+_UNREAD = {"link": "symlink or junction skipped", "oversized": "file is over 1 MiB and is skipped", "unreadable": "exists but is not a readable file"}
+
+
+def read_noting(view: ProjectView, rel: str) -> str | None:
+    """`view.read` for a file that is not a view candidate (`.cursorrules`, `.gemini/settings.json`): when it cannot be read, say why.
+    A missing file is not a finding."""
+    text = view.read(rel)
+    if text is None and (why := view.unread(rel)):
+        view.add(why, rel, "warn", _UNREAD[why])
+    return text
+
+
+def expand_imports(view: ProjectView, out: Collector, src: str, state: str, dialect: str) -> list[str]:
+    """Follow the `@` imports of `src` for a dialect other than Claude's. Each target is added in its parent's state, via the parent;
+    one the surface already reads is a double load (see add_load). Cycles and too-deep chains are cut by `imports.resolve`.
 
     Returns every readable target (repeats included), so a caller can add up what was inlined.
     """
@@ -120,12 +166,10 @@ def expand_imports(view: ProjectView, out: Collector, src: str, state: str, dial
     for e in imports.resolve(src, text, dialect=dialect, root=view.root, read=view.read):
         if e.status == "ok":
             got.append(e.target)
-            if e.target not in loaded:
-                loaded.add(e.target)
-                out.add(e.target, state, via=e.src)
+            add_load(view, out, e.target, state, via=e.src)
         elif e.status == "too-deep":
             view.add("import-too-deep", e.src, "warn", f"{e.target} is {e.depth} hops deep; the import is not followed")
-            if e.target not in loaded:
+            if not out.has(e.target):
                 out.add(e.target, "not-loaded", via=e.src, reason="import-too-deep")
         elif e.status == "cycle":
             view.add("import-cycle", e.src, "warn", f"import of {e.target} closes a cycle")

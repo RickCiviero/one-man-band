@@ -127,7 +127,54 @@ def test_malformed_files_never_crash_a_task7_resolver(tmp_path):
         for rel in (f".github/instructions/{i}.instructions.md", f".cursor/rules/{i}.mdc", f".agents/rules/{i}.md", f"d{i}/AGENTS.md", f"d{i}/GEMINI.md", f"d{i}/CLAUDE.md"):
             files[rel] = b
     root = build(tmp_path, files)
-    for sid in ("copilot-vscode", "copilot-cli", "copilot-github", "copilot-instructions-only", "cursor", "gemini-cli", "antigravity"):
+    always = {  # the only files that reach `always`, with their reasons: a malformed rule or instructions file is never among them
+        "copilot-vscode": [(REPO_WIDE, None), ("d3/AGENTS.md", None)],
+        "copilot-cli": [(REPO_WIDE, None), ("d3/AGENTS.md", None), ("d3/CLAUDE.md", "identical-copy"), ("d3/GEMINI.md", "identical-copy")],
+        "copilot-github": [(REPO_WIDE, None)],
+        "copilot-instructions-only": [(REPO_WIDE, None)],
+        "cursor": [("d3/AGENTS.md", None)],
+        "gemini-cli": [("d3/GEMINI.md", None)],
+        "antigravity": [("d3/AGENTS.md", None), ("d3/GEMINI.md", None)],
+    }
+    for sid, expected in always.items():
         acts, _ = run(root, sid, cwd=root / "d3")
         assert [a.order for a in acts] == list(range(len(acts)))
-        assert not any(a.state == "always" and a.reason for a in acts if a.file.endswith((".instructions.md", ".mdc", "rules/2.md")))
+        assert [(a.file, a.reason) for a in acts if a.state == "always"] == expected
+
+
+def test_copilot_cli_import_plus_native_counts_twice(tmp_path):
+    root = build(tmp_path, {"AGENTS.md": "Shared rules.\n", "CLAUDE.md": "See @AGENTS.md\n", "GEMINI.md": "g\n"})
+    acts, view = run(root, "copilot-cli")
+    assert [(a.file, a.via, a.reason, a.dup_of) for a in acts] == [
+        ("AGENTS.md", None, None, None),
+        ("CLAUDE.md", None, None, None),
+        ("AGENTS.md", "CLAUDE.md", "double-load", None),  # the import is kept and flagged; it is not a de-duplicated copy
+        ("GEMINI.md", None, None, None),
+    ]
+    hits = [f for f in view.findings if f.code == "double-load"]
+    assert [(f.path, f.severity) for f in hits] == [("AGENTS.md", "warn")] and "CLAUDE.md" in hits[0].detail
+    put(root, REPO_WIDE, "Also @../AGENTS.md\n")  # the other order: the import is read first, the native load second
+    acts, view = run(root, "copilot-cli")
+    assert [(a.file, a.via, a.reason) for a in acts if a.file == "AGENTS.md"] == [
+        ("AGENTS.md", REPO_WIDE, None), ("AGENTS.md", None, "double-load"), ("AGENTS.md", "CLAUDE.md", "double-load"),
+    ]
+    assert codes(view).count("double-load") == 2
+    for sid in ("copilot-vscode", "copilot-github"):  # no include syntax there: nothing is imported, nothing is read twice
+        acts, view = run(root, sid)
+        assert "double-load" not in codes(view) and [a.file for a in acts].count("AGENTS.md") == 1
+
+
+def test_copilot_cli_expands_include_in_claude_md(tmp_path):
+    root = build(tmp_path, {"CLAUDE.md": "Style: @docs/style.md\n", "docs/style.md": "Style.\n", ".claude/CLAUDE.md": "Notes: @notes.md\n", ".claude/notes.md": "Notes.\n"})
+    acts, view = run(root, "copilot-cli")
+    assert [(a.file, a.state, a.via, a.reason) for a in acts if a.via] == [
+        ("docs/style.md", "always", "CLAUDE.md", None), (".claude/notes.md", "always", ".claude/CLAUDE.md", None),  # relative to the importing file
+    ]
+    assert "double-load" not in codes(view)
+
+
+def test_copilot_cli_expands_include_in_copilot_instructions(tmp_path):
+    root = build(tmp_path, {REPO_WIDE: "Rules: @../docs/rules.md\n", "docs/rules.md": "Rules.\n"})
+    acts, view = run(root, "copilot-cli")
+    assert [(a.file, a.state, a.via) for a in acts] == [(REPO_WIDE, "always", None), ("docs/rules.md", "always", REPO_WIDE)]
+    assert codes(view) == []

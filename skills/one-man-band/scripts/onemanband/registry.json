@@ -263,13 +263,15 @@
    "verified": false,
    "sources": [
     "https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference",
-    "https://docs.github.com/en/copilot/reference/custom-instructions-support"
+    "https://docs.github.com/en/copilot/reference/custom-instructions-support",
+    "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md"
    ],
    "notes": [
     "Combined, no precedence. De-duplication of identical copies is not documented, so copies count as duplicates (dedupe_identical null).",
     "Docs re-read 2026-11-25 (VS Code reference, GitHub support matrix): the Copilot harness reads .github/copilot-instructions.md or AGENTS.md, plus nested AGENTS.md at the root, the working directory, the directories between and along the paths of files worked on.",
     "applyTo is a comma-separated glob list with no default: a file without it is not applied automatically (resolver: manual).",
-    "The deprecated Local harness (removal planned for February 2027) also reads CLAUDE.md, .claude/rules and CLAUDE.local.md. Not modelled here: select claude-code as well."
+    "The deprecated Local harness (removal planned for February 2027) also reads CLAUDE.md, .claude/rules and CLAUDE.local.md. Not modelled here: select claude-code as well.",
+    "Mirror: https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md is the source markdown of the GitHub Copilot custom-instructions support matrix page on docs.github.com. It was read on 2026-11-25 because docs.github.com did not resolve from the build machine; it is a mirror, not the published page."
    ]
   },
   "copilot-cli": {
@@ -357,13 +359,16 @@
    "precedence": "none",
    "verified": false,
    "sources": [
-    "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions"
+    "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions",
+    "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions.md"
    ],
    "notes": [
     "@relative includes only in copilot-instructions.md, AGENTS.md and CLAUDE.md; never absolute or ~/; not expanded in GEMINI.md or *.instructions.md (docs re-read 2026-11-25).",
     "The docs also say references inside referenced files are supported. imports.py stops at files other than those three names: open question for the probe.",
     "Identical copies of user-level copilot-instructions.md, repository-wide and agent files are removed (documented). What counts as identical is a builder call pending the probe: sha256 after BOM and line-ending normalisation (CRLF and CR to LF).",
     ".github/instructions/**/*.instructions.md is found in the standard locations but not in intermediate directories (docs); the resolver reads the root directory only.",
+    "Mirror: https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions.md is the source markdown of the Copilot CLI custom instructions page on docs.github.com. It was read on 2026-11-25 because docs.github.com did not resolve from the build machine; it is a mirror, not the published page.",
+    "A repeated load (an import plus a native load) is flagged double-load and counts as a duplicate until a probe shows the tool de-duplicates it. Only identical copies in different files are de-duplicated (dup_of).",
     "COPILOT_CUSTOM_INSTRUCTIONS_DIRS is not modelled."
    ]
   },
@@ -434,12 +439,14 @@
    "precedence": "none",
    "verified": false,
    "sources": [
-    "https://docs.github.com/en/copilot/reference/custom-instructions-support"
+    "https://docs.github.com/en/copilot/reference/custom-instructions-support",
+    "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md"
    ],
    "notes": [
     "Code review's 4,000-character limit was removed on 2026-06-12. REVIEW.md is read by code review only.",
     "The support matrix builds its tables from include names (docs re-read 2026-11-25), so the per-file names for this surface rest on the spec.",
-    "excludeAgent is recorded but not modelled: one surface id covers the cloud agent and code review."
+    "excludeAgent is recorded but not modelled: one surface id covers the cloud agent and code review.",
+    "Mirror: https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md is the source markdown of the GitHub Copilot custom-instructions support matrix page on docs.github.com. It was read on 2026-11-25 because docs.github.com did not resolve from the build machine; it is a mirror, not the published page."
    ]
   },
   "copilot-instructions-only": {
@@ -476,11 +483,13 @@
    "precedence": "none",
    "verified": false,
    "sources": [
-    "https://docs.github.com/en/copilot/reference/custom-instructions-support"
+    "https://docs.github.com/en/copilot/reference/custom-instructions-support",
+    "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md"
    ],
    "notes": [
     "Does not read AGENTS.md. Path-specific files only on Visual Studio (chat), JetBrains and Xcode.",
-    "Docs re-read 2026-11-25: GitHub.com chat, Visual Studio, JetBrains chat, Eclipse chat and Xcode chat show no agents entry. The resolver takes with_path_specific for Visual Studio, JetBrains and Xcode; the default is off."
+    "Docs re-read 2026-11-25: GitHub.com chat, Visual Studio, JetBrains chat, Eclipse chat and Xcode chat show no agents entry. The resolver takes with_path_specific for Visual Studio, JetBrains and Xcode; the default is off.",
+    "Mirror: https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md is the source markdown of the GitHub Copilot custom-instructions support matrix page on docs.github.com. It was read on 2026-11-25 because docs.github.com did not resolve from the build machine; it is a mirror, not the published page."
    ]
   },
   "cursor": {
@@ -548,7 +557,8 @@
    "notes": [
     "A plain .md in .cursor/rules is ignored. .cursorrules is no longer documented (unverified). Cursor CLI also reads the root CLAUDE.md (third-party, unverified).",
     "Docs re-read 2026-11-25: .mdc modes by alwaysApply, globs (comma-separated), description, else manual; nested AGENTS.md, the more specific wins; Team, Project, User with earlier winning.",
-    "The docs mention neither CLAUDE.md nor .cursorrules: both resolve as always with reason unverified. An empty `globs:` line is read as no globs. Nested .cursor/rules directories are treated like the root one (unverified)."
+    "The docs mention neither CLAUDE.md nor .cursorrules: both resolve as always with reason unverified. An empty `globs:` line is read as no globs.",
+    "A .cursor/rules directory below the root is on-demand at most: a nested rule with alwaysApply is not treated as always (unverified, until the probe)."
    ]
   },
   "gemini-cli": {
@@ -597,9 +607,12 @@
    ],
    "notes": [
     "context.fileName can list other names, for example [\"AGENTS.md\",\"GEMINI.md\"]. Replaced by the Antigravity CLI for unpaid users on 2026-06-18.",
-    "Docs re-read 2026-11-25 (geminicli.com did not resolve, so the same page on GitHub was read). Order: the global file, then the workspace and its parents, then just-in-time when a tool touches a directory.",
-    "context.fileName is a string or a list. The project settings win over the user settings [builder call]. Settings are read as strict JSON: JSONC is a finding (jsonc-settings), never guessed.",
-    "@file imports take relative and absolute paths; the resolver follows relative ones inside the project only."
+    "Docs re-read 2026-11-25 from a mirror: geminicli.com did not resolve, so the same page in the google-gemini/gemini-cli repository on github.com was read (a mirror, not the published page). Order: the global file, then the workspace and its parents, then just-in-time when a tool touches a directory.",
+    "context.fileName is a string or a list. The project settings win over the user settings [builder call]. Each settings file is read on its own and a bad one gets its own finding. Strict JSON only: JSONC is a finding (jsonc-settings), never guessed.",
+    "Resolver limits, not documented limits: a name is a bare file name of at most 255 bytes without ':', and a list holds at most 16 distinct names.",
+    "@file imports take relative and absolute paths; the resolver follows relative ones inside the project only.",
+    "A context.fileName that does not end in .md or .mdc can never match view.files (only those extensions are scanned), so its project copy is never reported as loaded.",
+    "A repeated load (an import plus a native load) is flagged double-load and counts as a duplicate until a probe shows the tool de-duplicates it."
    ]
   },
   "antigravity": {
@@ -703,7 +716,8 @@
     "Truncates any file over 24,000 bytes, measured after @[label](path) includes are expanded. Global and always_on rules share a 20,000-token budget (not modelled).",
     "A rule with missing or invalid frontmatter is silently dropped; model_decision needs a description and glob needs globs (docs re-read 2026-11-25). The CLI does not support manual.",
     "Relative includes resolve from the rule file's directory; ~/ expands (not followed by the resolver); @filename is not inlined; frontmatter of an included file is stripped.",
-    ".agents/rules is flat: nested files are ignored unless registered in .agents/rules.json (not modelled). AGENTS.md and GEMINI.md in the same directory are both read (unverified)."
+    ".agents/rules is flat: nested files are ignored unless registered in .agents/rules.json (not modelled). AGENTS.md and GEMINI.md in the same directory are both read (unverified).",
+    "A repeated load (an import plus a native load) is flagged double-load and counts as a duplicate until a probe shows the tool de-duplicates it."
    ]
   },
   "windsurf": {

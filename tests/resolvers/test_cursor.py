@@ -1,5 +1,6 @@
+import pytest
 from onemanband.registry import load_registry
-from resolver_support import act, build, codes, run, state
+from resolver_support import act, build, codes, put, run, state
 
 R = ".cursor/rules/"
 
@@ -56,3 +57,42 @@ def test_cursor_agents_md_nested_first_and_legacy_files_unverified(tmp_path):
     assert {f: (act(acts, f).state, act(acts, f).reason) for f in ("CLAUDE.md", ".cursorrules")} == {"CLAUDE.md": ("always", "unverified"), ".cursorrules": ("always", "unverified")}
     assert state(acts, "pkg/CLAUDE.md") == []  # only the root CLAUDE.md (Cursor CLI)
     assert [a.order for a in acts] == list(range(len(acts)))
+
+
+def test_cursor_nested_rules_dir_is_never_always(tmp_path):
+    always = "---\nalwaysApply: true\n---\nA\n"
+    root = build(tmp_path, {R + "root.mdc": always, "pkg/" + R + "nested.mdc": always, "pkg/" + R + "scoped.mdc": '---\nglobs: "*.ts"\n---\nS\n'})
+    for cwd in (root, root / "pkg"):  # not even with the working directory inside the package
+        acts, _ = run(root, "cursor", cwd=cwd)
+        assert act(acts, R + "root.mdc").state == "always"
+        nested = act(acts, "pkg/" + R + "nested.mdc")
+        assert (nested.state, nested.reason) == ("on-demand", "unverified")  # a nested rules directory must not become global
+        assert act(acts, "pkg/" + R + "scoped.mdc").state == "scoped"
+
+
+def test_cursorrules_directory_is_unreadable_finding(tmp_path):
+    root = build(tmp_path, {"AGENTS.md": "a\n"})
+    assert codes(run(root, "cursor")[1]) == []  # a missing .cursorrules is not a finding
+    (root / ".cursorrules").mkdir()
+    acts, view = run(root, "cursor")
+    assert [(f.code, f.path, f.severity) for f in view.findings] == [("unreadable", ".cursorrules", "warn")]
+    assert state(acts, ".cursorrules") == [] and state(acts, "AGENTS.md") == ["always"]  # nothing is loaded from it, nothing else is lost
+
+
+def test_cursorrules_oversized_is_finding(tmp_path):
+    root = build(tmp_path, {".cursorrules": "x" * (1_048_576 + 1)})
+    acts, view = run(root, "cursor")
+    assert [(f.code, f.path) for f in view.findings] == [("oversized", ".cursorrules")] and state(acts, ".cursorrules") == []
+    put(root, ".cursorrules", "x" * 1_048_576)  # exactly the cap is read
+    acts, view = run(root, "cursor")
+    assert codes(view) == [] and state(acts, ".cursorrules") == ["always"]
+
+
+def test_cursorrules_symlink_is_link_finding(tmp_path):
+    root = build(tmp_path, {"real.txt": "legacy\n"})
+    try:
+        (root / ".cursorrules").symlink_to(root / "real.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable")
+    acts, view = run(root, "cursor")
+    assert [(f.code, f.path) for f in view.findings] == [("link", ".cursorrules")] and state(acts, ".cursorrules") == []

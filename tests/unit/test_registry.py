@@ -49,3 +49,14 @@ def test_registry_schema_rejects_unknown_keys(tmp_path):
     (tmp_path / "broken.json").write_text("{", encoding="utf-8")
     with pytest.raises(ValueError):
         load_registry(tmp_path / "broken.json")
+
+
+def test_registry_records_the_docs_task7_read():
+    reg = load_registry()
+    cli = reg.surface("copilot-cli")
+    assert any("github/docs" in u and u.endswith("add-custom-instructions.md") for u in cli["sources"])
+    for sid in ("copilot-vscode", "copilot-github", "copilot-instructions-only"):
+        assert any("github/docs" in u and u.endswith("custom-instructions-support.md") for u in reg.surface(sid)["sources"])
+    for sid in ("copilot-cli", "copilot-github", "copilot-vscode", "copilot-instructions-only", "gemini-cli"):
+        assert any("mirror" in n for n in reg.surface(sid)["notes"]), sid  # a mirror is labelled as one
+    assert any(".md or .mdc" in n for n in reg.surface("gemini-cli")["notes"])

@@ -108,3 +108,26 @@ def test_antigravity_global_files_are_user_level(tmp_path):
         g + "config/rules/bad.md": ("not-loaded", "antigravity-rule-discarded"), g + "config/rules/sub/n.md": ("not-loaded", "nested-rule"),
     }
     assert state(acts, "AGENTS.md") == ["always"] and sum(f.code == "antigravity-rule-discarded" for f in view.findings) == 1
+
+
+def test_antigravity_at_label_plus_native_counts_twice(tmp_path):
+    root = build(tmp_path, {
+        "AGENTS.md": "Rules.\n",
+        "GEMINI.md": "See @[agents](AGENTS.md)\n",
+        ".agents/rules/r.md": "---\ntrigger: manual\n---\nAlso @[agents](../../AGENTS.md)\n",
+    })
+    acts, view = run(root, "antigravity")
+    assert [(a.file, a.state, a.via, a.reason, a.dup_of) for a in acts] == [
+        ("AGENTS.md", "always", None, None, None),
+        ("GEMINI.md", "always", None, None, None),
+        ("AGENTS.md", "always", "GEMINI.md", "double-load", None),  # kept, flagged, not a de-duplicated copy
+        (".agents/rules/r.md", "manual", None, None, None),
+        ("AGENTS.md", "manual", ".agents/rules/r.md", "double-load", None),  # an include in a rule follows the rule's state
+    ]
+    assert [(f.code, f.path, f.severity) for f in view.findings] == [("double-load", "AGENTS.md", "warn")] * 2
+    (root / ".agents" / "rules" / "r.md").unlink()  # the other order: the import comes first, the native load second
+    put(root, "AGENTS.md", "Rules. @[g](GEMINI.md)\n")
+    put(root, "GEMINI.md", "Plain.\n")
+    acts, view = run(root, "antigravity")
+    assert [(a.file, a.via, a.reason) for a in acts] == [("AGENTS.md", None, None), ("GEMINI.md", "AGENTS.md", None), ("GEMINI.md", None, "double-load")]
+    assert codes(view) == ["double-load"]

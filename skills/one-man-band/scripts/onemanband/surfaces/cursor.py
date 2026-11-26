@@ -6,7 +6,7 @@ Precedence is Team -> Project -> User, earlier wins, so activations come most sp
 import posixpath
 
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, matches_touched, safe_scope, where
+from . import Activation, Collector, ResolveContext, matches_touched, read_noting, safe_scope, where
 
 NAME = "cursor"
 RULES = ".cursor/rules/"
@@ -45,12 +45,16 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
             continue
         if f.lower().endswith(".mdc"):
             state, reason = _mode(view, f, w.touched, ctx.platform)
+            if state == "always" and not f.startswith(RULES):  # a rules directory below the root must not become global until the probe says so
+                state, reason = "on-demand", "unverified"
             out.add(f, state, reason=reason)
         elif f.lower().endswith(".md"):
             out.add(f, "not-loaded", reason="mdc-ignored")
             view.add("mdc-ignored", f, "warn", "Cursor ignores a plain .md in .cursor/rules; the rule needs the .mdc extension")
 
-    for f in ("CLAUDE.md", ".cursorrules"):  # the Cursor CLI reads the root CLAUDE.md (third-party report); .cursorrules is no longer documented
-        if f in view.files or view.read(f) is not None:
-            out.add(f, "always", reason="unverified")
+    # the Cursor CLI reads the root CLAUDE.md (third-party report); .cursorrules is no longer documented and is not a view candidate
+    if "CLAUDE.md" in view.files:
+        out.add("CLAUDE.md", "always", reason="unverified")
+    if read_noting(view, ".cursorrules") is not None:
+        out.add(".cursorrules", "always", reason="unverified")
     return out.items
