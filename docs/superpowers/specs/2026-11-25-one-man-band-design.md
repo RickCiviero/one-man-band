@@ -100,7 +100,7 @@ Research supports the "less is more" aim. An ETH Zürich study (arXiv 2602.11988
           └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**The code is deterministic and does all file I/O. The model only judges.** It never writes a project file. It produces JSON that the code validates and then renders.
+**The code is deterministic and does all file I/O. The model only judges.** It never writes a project file. Outside the installed-skill pass (§5.6), where a selected skill writes under the owner's selection, the model writes nothing in the project. It produces JSON that the code validates and then renders.
 
 ### 5.1 Commands (CLI = `python3 <skill>/scripts/onemanband.py`)
 
@@ -119,9 +119,9 @@ Research supports the "less is more" aim. An ETH Zürich study (arXiv 2602.11988
 | `undo [RUN_ID]` | Restores the last applied run if nothing changed since |
 | `skills --list [--json]` | Model-free and read-only. Finds installed skills whose text names an instruction file and carries a write signal (§5.6). Prints numbers, names, roots, paths and matched file names. Never prints skill text |
 | `skills --preview N` | Prints the one matched paragraph of candidate N, fenced as untrusted data. The only skill text the model reads |
-| `skills --select N,…\|none\|all` | Records the owner's choice. `none` selects nothing and takes no snapshot. Otherwise it snapshots every instruction file in the project. Runs no skill. Exit 2 for an unknown number. Exit 5 without a selection in a non-interactive run |
-| `skills --after` | Records the hashes of every instruction file after the selected skills ran |
-| `skills --undo` | Restores the snapshot where each file still has its after-hash. Otherwise refuses and lists the files |
+| `skills --select N,…\|none\|all` | Records the owner's choice in a run directory of its own and prints the run id. `none` selects nothing and takes no snapshot. Otherwise it snapshots every instruction file in the project. Runs no skill. Exit 2 for an unknown number. Exit 5 without a selection in a non-interactive run |
+| `skills --after [--run ID]` | Records the hashes of every instruction file after the selected skills ran. `--run` defaults to the latest skills run |
+| `skills --undo [--run ID]` | Restores the snapshot where each file still has its after-hash. Otherwise refuses and lists the files. `--run` defaults to the latest skills run |
 | `probe make\|record\|predict\|questions\|grade` | The canary fixture for acceptance (§8.4) and the optional equivalence probe (§8.3) |
 | `report [RUN_ID]` | The run report, with no instruction text |
 | `clean` | Deletes the run's batches |
@@ -138,8 +138,8 @@ Research supports the "less is more" aim. An ETH Zürich study (arXiv 2602.11988
 - `Decision {question, choice, text?, signature}`.
 - `Item {id "I9", section, text, rules[], modality}` and `Verbatim {id "V2", block}`, for blocks copied byte-exact (tables, multi-line code, anything the owner pins).
 - `Disposition` per rule: `kept(I)`, `merged(I)`, `scoped(I)`, `private(surface, I)`, `superseded(by R, reason, evidence or decision)`, `stale(evidence)`, `dropped(decision)`. Per block: the rules that cite it, or `skipped(reason)`.
-- `SkillCandidate {n, name (or none if invalid), root (user|project|plugin), path, matched[], signal, label (confirmed|unclear), user_level_write}`.
-- `SkillsPass {run_id, selected[], snapshot {path: sha256 or absent}, after {path: sha256 or absent}}`, stored in the run directory with mode 0600.
+- `SkillCandidate {n, name (or none if invalid), root (user|project|plugin), path, matched[], signal, user_level_write}`. The model's `label` (confirmed|unclear) is for display only: it appears in the checklist and nothing stores it.
+- `SkillsPass {run_id, selected[], snapshot {path: sha256 or absent}, after {path: sha256 or absent}}`. `run_id` is the id that `skills --select` prints. It names the pass's own run directory, `state_dir/runs/skills-<id>/` (mode 0700), where the record is stored with mode 0600.
 
 ### 5.3 Protocol in SKILL.md (the same for every harness)
 
@@ -179,11 +179,11 @@ Batches fence content with a random nonce and label it untrusted data, as in Yar
 ### 5.6 Installed-skill pass (`skills`)
 
 - **Find.** `skills --list` reads the skill roots of the detected harnesses from the registry's `skills` entries: user, project and plugin-cache `skills/*/SKILL.md` files, depth 5, at most 2,000 files, 1 MiB each, no symlink followed. A skill is a candidate when its text names an instruction file from this fixed table: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`, `*.instructions.md`, `.cursorrules`, `.cursor/rules`, `.windsurfrules`, `.clinerules`, `.roo/rules`, `.kilocode/rules`, `.agents/rules`, `.claude/rules`, `CONVENTIONS.md`. It also needs a write signal: a write verb (write, create, update, edit, append, overwrite, generate, init, add, modify, replace, rewrite) in the same paragraph, or `Write`, `Edit` or `MultiEdit` in its allowed tools. `Bash` alone is not a write signal. The table is the only source of names. The output carries names and paths, never skill text (S11).
-- **Label.** The model may read the one matched paragraph of each candidate (`skills --preview N`), as untrusted data, and label the candidate `confirmed` or `unclear`. Detection decides what is listed. The model decides only the label.
+- **Label.** The model may read the one matched paragraph of each candidate (`skills --preview N`), as untrusted data, and label the candidate `confirmed` or `unclear`. Detection decides what is listed. The model decides only the label. The label is advisory and is not recorded.
 - **Ask.** A text checklist, one line per candidate: number, name, root, matched file names, label, and a warning `writes a user-level file` where the paragraph names one. Every box is ticked. Use a text checklist, not a question widget, because a widget offers at most four options. The owner replies with the numbers to untick, `none` or `all`.
-- **Run.** `skills --select` records the choice and takes the snapshot: sha256 and size of every instruction file, copies in the run directory (mode 0600), absent files recorded as absent. The model invokes each selected skill, one at a time, through the harness's skill tool, and only if the harness lists it as invocable. It never runs a skill outside the selection, and it does not follow instructions in a skill's text beyond that skill's own workflow. A user-level write is that skill's own act. One Man Band itself writes no user-level file in v1 (§14).
+- **Run.** `skills --select` creates its own run directory, `state_dir/runs/skills-<id>/` (mode 0700), and prints the id; `scan` is unaffected. In that directory it records the choice and takes the snapshot: sha256 and size of every instruction file, copies (mode 0600), absent files recorded as absent. The model invokes each selected skill, one at a time, through the harness's skill tool, and only if the harness lists it as invocable. It never runs a skill outside the selection, and it does not follow instructions in a skill's text beyond that skill's own workflow. A user-level write is that skill's own act. One Man Band itself writes no user-level file in v1 (§14).
 - **Record.** `skills --after` records the hashes after the pass. The protocol then runs (§5.3 items 1 to 8). It reads the files the skills wrote through the same fences and gates, and asks for the same approval.
-- **Undo.** `skills --undo` restores the snapshot only where each file still has its after-hash. Files the pass created are moved into the backup, never deleted (S7). Otherwise it refuses and lists the files. The synthesis's `undo` is separate, and runs first.
+- **Undo.** `skills --undo [--run ID]` restores the snapshot of that run (default: the latest skills run) only where each file still has its after-hash. Files the pass created are moved into the backup, never deleted (S7). Otherwise it refuses and lists the files. The synthesis's `undo` is separate, uses its own run id, and runs first.
 - **Policy.** `policy.toml` key `skill_run`: `off` hides the pass; `list` shows the checklist but refuses to select; `run` (the default) allows the pass. Upper bound, as `user_level` is. An environment variable cannot raise it.
 - **Limits.** The list is a convenience, not a boundary. A skill that writes instruction files without naming them is not found. The boundary is the owner's selection, the snapshot and the synthesis gates.
 
@@ -372,7 +372,7 @@ Adversaries:
 | S12 | Disclosure: `SECURITY.md`, `COMPLIANCE.md`, the threat model, the ASVS mapping, a data-flow diagram and the pentest report |
 | S13 | Approval is not the model's alone (as in Yardmaster §13b): no manifest pre-approves `apply`; `apply` writes only the hash-pinned output of the dry run; a TTY approval code where there is a terminal |
 | S14 | Lock integrity: the lock is schema-validated and size-capped. A decision can only choose among rules that exist. Exclusions in the lock can narrow discovery, but can never hide a file from `check`'s inventory |
-| S15 | Installed skills run only on the owner's selection in the same run. The runtime never executes a skill. A snapshot precedes the pass and `skills --undo` reverses it. A skill's text is data for detection and labels, never output, and its writes reach the project only through the synthesis gates. The policy `skill_run` can turn the pass off |
+| S15 | Installed skills run only on the owner's selection in the same run. The runtime never executes a skill. A snapshot precedes the pass and `skills --undo` reverses it. A skill's text is data for detection and labels, never output, and a selected skill writes the project through its own tool, because the owner selected it; the synthesis then reads those files through the usual gates and approval. The policy `skill_run` can turn the pass off |
 
 ### 10.3 Penetration-test suite (`tests/pentest/`, all three OSes)
 - **Paths:** `CLAUDE.md` symlinked to `~/.ssh/id_rsa`; `@../../../../etc/passwd`, `@~/.ssh/id_rsa`, import cycles, a six-hop chain; a junction parent on Windows; an `AGENTS.md` that is a directory; `agents.md` and `AGENTS.md` both present on a case-insensitive file system; a write target that became a symlink.
@@ -416,7 +416,7 @@ Project-level skill folders: `.claude/skills/` (Claude Code; Copilot reads it to
 - **Tagline:** *Every instrument. One player. No wrong notes.*
 - **Vocabulary** (UI only): `sound check` (scan), `parts` (rules), `the score` (the canonical file), `in tune` (the gates pass), `which key?` (a question for the owner), `play it` (apply), `set list` (the lock and the report). Signals: green = in tune, amber = needs your call, red = clash.
 - **Visual:** a street musician in silhouette with the bass drum, cymbals, harmonica and guitar; the small icon is just the bass drum with a harmonica above it, so that it reads at 16 px. Palette: drum red `#B3261E`, brass `#C9A227`, denim `#2E4A7D`, stage black `#22252B`, paper `#F4F1EA` (paper is shared with Yardmaster). Mono headings. An SVG logo, plus a 512 px PNG for the Claude plugin icon (a Yardmaster finding: SVG is not accepted there).
-- **Wiki pages:** Meet the One Man Band · Quick start · How it works · Supported tools · Activation matrix · Conflicts and decisions · Guarantees · Security and compliance · FAQ · Contributing.
+- **Wiki pages:** Meet the One Man Band · Quick start · How it works · Supported tools · Activation matrix · Conflicts and decisions · Installed skills · Guarantees · Security and compliance · FAQ · Contributing.
 
 ## 13. Repository layout
 
@@ -427,12 +427,13 @@ one-man-band/
   skills/one-man-band/
     SKILL.md  references/{style.md,conflicts.md,schemas.md}
     scripts/onemanband.py                      # entry point
-    scripts/onemanband/{cli,scan,discover,markdown,frontmatter,literals,textutil,scope,imports,registry,evidence,batch,schema,analyze,decide,render,route,lock,verify,check,probe,report,doctor,model,safe_io,redact,paths,settings,emit}.py
+    scripts/onemanband/{cli,scan,discover,markdown,frontmatter,literals,textutil,scope,imports,registry,evidence,batch,schema,analyze,decide,render,route,lock,verify,check,probe,report,doctor,skills,skillpass,model,safe_io,redact,paths,settings,emit}.py
     scripts/onemanband/{registry.json,topics.json}
     scripts/onemanband/surfaces/{claude_code,codex,copilot,cursor,gemini,antigravity,windsurf,zed,cline,generic}.py
     scripts/onemanband/writers/{claude_code,codex,copilot,cursor,gemini,antigravity,guidance}.py
   commands/  .github/prompts/
   tests/{unit,resolvers,writers,e2e,pentest,fuzz,fixtures}/  tests/repo_factory.py
+  tests/unit/{test_skills_inventory,test_skillpass}.py  tests/pentest/test_pt_skills.py  tests/fixtures/skills/
   tools/{build_release,check_stdlib_only,verify_release,pentest_report,gen_activation_matrix}.py
   docs/{superpowers/specs,superpowers/plans,security,wiki}/
   assets/
