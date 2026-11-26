@@ -1,0 +1,83 @@
+{
+ "activations": [
+  [
+   "packages/legacy/AGENTS.md",
+   "on-demand",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "AGENTS.md",
+   "always",
+   null,
+   1,
+   null,
+   null
+  ],
+  [
+   ".cursor/rules/manual.mdc",
+   "manual",
+   null,
+   2,
+   null,
+   null
+  ],
+  [
+   ".cursor/rules/old.md",
+   "not-loaded",
+   null,
+   3,
+   null,
+   "mdc-ignored"
+  ],
+  [
+   ".cursor/rules/review.mdc",
+   "on-demand",
+   null,
+   4,
+   null,
+   null
+  ],
+  [
+   ".cursor/rules/style.mdc",
+   "always",
+   null,
+   5,
+   null,
+   null
+  ],
+  [
+   ".cursor/rules/typescript.mdc",
+   "scoped",
+   null,
+   6,
+   null,
+   null
+  ],
+  [
+   "CLAUDE.md",
+   "always",
+   null,
+   7,
+   null,
+   "unverified"
+  ],
+  [
+   ".cursorrules",
+   "always",
+   null,
+   8,
+   null,
+   "unverified"
+  ]
+ ],
+ "metrics": {
+  "always": 176,
+  "scoped": 20,
+  "on_demand_index": 9,
+  "duplicate": 38,
+  "files": 8
+ }
+}

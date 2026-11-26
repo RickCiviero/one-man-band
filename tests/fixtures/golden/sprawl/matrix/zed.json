@@ -1,0 +1,51 @@
+{
+ "activations": [
+  [
+   ".cursorrules",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   ".github/copilot-instructions.md",
+   "shadowed",
+   null,
+   1,
+   null,
+   "first-match:.cursorrules"
+  ],
+  [
+   "AGENTS.md",
+   "shadowed",
+   null,
+   2,
+   null,
+   "first-match:.cursorrules"
+  ],
+  [
+   "CLAUDE.md",
+   "shadowed",
+   null,
+   3,
+   null,
+   "first-match:.cursorrules"
+  ],
+  [
+   "GEMINI.md",
+   "shadowed",
+   null,
+   4,
+   null,
+   "first-match:.cursorrules"
+  ]
+ ],
+ "metrics": {
+  "always": 12,
+  "scoped": 0,
+  "on_demand_index": 0,
+  "duplicate": 0,
+  "files": 1
+ }
+}

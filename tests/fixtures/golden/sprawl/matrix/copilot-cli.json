@@ -1,0 +1,67 @@
+{
+ "activations": [
+  [
+   ".github/copilot-instructions.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "AGENTS.md",
+   "always",
+   null,
+   1,
+   null,
+   null
+  ],
+  [
+   "CLAUDE.md",
+   "always",
+   null,
+   2,
+   null,
+   null
+  ],
+  [
+   "README.md",
+   "always",
+   "CLAUDE.md",
+   3,
+   null,
+   null
+  ],
+  [
+   "GEMINI.md",
+   "always",
+   null,
+   4,
+   null,
+   null
+  ],
+  [
+   ".github/instructions/api.instructions.md",
+   "scoped",
+   null,
+   5,
+   null,
+   null
+  ],
+  [
+   "packages/legacy/AGENTS.md",
+   "on-demand",
+   null,
+   6,
+   null,
+   null
+  ]
+ ],
+ "metrics": {
+  "always": 245,
+  "scoped": 29,
+  "on_demand_index": 0,
+  "duplicate": 37,
+  "files": 7
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "activations": [
+  [
+   ".github/copilot-instructions.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "AGENTS.md",
+   "always",
+   null,
+   1,
+   null,
+   null
+  ],
+  [
+   ".github/instructions/api.instructions.md",
+   "scoped",
+   null,
+   2,
+   null,
+   null
+  ],
+  [
+   "packages/legacy/AGENTS.md",
+   "on-demand",
+   null,
+   3,
+   null,
+   null
+  ]
+ ],
+ "metrics": {
+  "always": 122,
+  "scoped": 29,
+  "on_demand_index": 0,
+  "duplicate": 6,
+  "files": 4
+ }
+}

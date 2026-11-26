@@ -3,7 +3,7 @@ import time
 from collections import Counter
 
 import pytest
-from onemanband.redact import PII_RULES, RULES, redact
+from onemanband.redact import PII_RULES, RULES, redact, redact_spans
 from secrets_corpus import SECRETS, tok
 
 
@@ -105,3 +105,23 @@ def test_rules_are_compiled_patterns_with_unique_names():
     names = [r.name for r in RULES]
     assert len(names) == len(set(names))
     assert all(isinstance(r.pattern, re.Pattern) for r in RULES)
+
+
+def test_redact_spans_give_the_places_of_the_matches():
+    secret = SECRETS["github-pat"]
+    text = f"line one\nthe token {secret} here\n\nlast"
+    ((start, end, name),) = redact_spans(text)
+    assert name == "github-pat" and text[start:end] == secret and text.count("\n", 0, start) == 1
+    assert redact_spans("nothing to see") == []
+    both = f"{SECRETS['aws-access-key']} and {SECRETS['github-pat']}"  # the spans are what `redact` replaces: the same matches, in order
+    assert [n for _, _, n in redact_spans(both)] == ["aws-access-key", "github-pat"]
+    assert redact(both)[1] == Counter({"aws-access-key": 1, "github-pat": 1})
+    key = SECRETS["private-key-block"]  # a match that spans lines is one span, which starts on the line of its first character
+    ((s, e, n),) = redact_spans(f"intro\n{key}\nafter")
+    assert n == "private-key-block" and s == len("intro\n") and e - s == len(key)
+
+
+def test_redact_spans_keep_their_offsets_when_the_text_has_a_lone_surrogate():
+    text = "a\ud800b " + SECRETS["aws-access-key"]
+    ((start, end, name),) = redact_spans(text)
+    assert name == "aws-access-key" and start == 4 and end - start == 20

@@ -10,7 +10,7 @@ file has the winner's text, so the mirror read first costs nothing.
 """
 
 from ..view import ProjectView, is_candidate
-from . import Activation, Collector, ResolveContext, is_dir, read_noting
+from . import Activation, Collector, ResolveContext, read_noting
 
 NAME = "zed"
 NAMES = (
@@ -27,7 +27,7 @@ def _look(view: ProjectView, name: str) -> tuple[bool, str | None, str | None]:
     """(is there a file, its text, why it cannot be read). A file we cannot read still counts: Zed would pick it."""
     if name in view.files:  # the exact name, read from the view: a disk that ignores case would also answer for `agents.md`
         return True, view.read(name), None
-    if is_dir(view, name):
+    if view.is_dir(name):
         return False, None, None
     if is_candidate(name):  # a Markdown name that is not in the view is absent, or was skipped: `from_disk` has reported it and `unread` says why
         why = view.unread(name)

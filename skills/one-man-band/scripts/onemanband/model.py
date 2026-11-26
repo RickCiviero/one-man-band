@@ -3,7 +3,28 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from .imports import ImportEdge
+from .safe_io import FileMeta
+from .scope import Scope
+
 BlockType = Literal["heading", "bullet", "paragraph", "code", "table", "quote", "html-comment", "frontmatter", "blank"]
+
+# Every code a finding may carry, in one place. `secret:<rule>` and `shadowed:<surface>` are prefixes: the rest of the code names a redaction
+# rule or a surface. tests/unit/test_findings.py fails when the runtime code reports a code that is not declared here.
+FINDING_PREFIXES = ("secret:", "shadowed:")
+FINDING_CODES = frozenset(
+    # the Task 9 list of the plan
+    "hidden-unicode claude-agents-md-suppressed import-outside-root import-home import-too-deep import-cycle oversized truncated:antigravity "
+    "codex-size-limit stale-path stale-script legacy-file case-variant link frontmatter-broken mdc-ignored jsonc-settings "
+    "antigravity-rule-discarded fixture-like "
+    # added by ruling R4: already in use when Task 9 began
+    "double-load unreadable gemini-filename-invalid path-unsupported "
+    # in use since Tasks 6 to 8, and in neither of the two lines above
+    "html-comment-stripped settings-json-invalid frontmatter-scope-unusable codex-fallback-invalid too-many-files "
+    # new in Task 9: a file in a rules folder that the scan does not read, for example a Cline `.txt` rule
+    "unscanned-name".split()
+)
+# `stale-path` and `stale-script` are declared for Task 10 (evidence.stale_refs); nothing reports them yet.
 
 
 @dataclass(frozen=True)
@@ -26,3 +47,21 @@ class Finding:
     line: int | None
     severity: Literal["info", "warn", "fail"]
     detail: str
+
+
+@dataclass
+class SourceFile:
+    """One instruction file. `kind` is the registry's kind for the file (root, nested, rule, legacy, ...). `scope` is where its rules apply; an
+    empty scope means the frontmatter that sets it is broken or not understood, so the file is never taken for a root file. `path` is
+    repo-relative, or absolute for a user or managed file."""
+
+    id: str
+    path: str
+    kind: str
+    scope: Scope
+    frontmatter: dict
+    frontmatter_broken: bool
+    meta: FileMeta
+    trust: Literal["project", "user", "managed", "vendored", "submodule"]
+    blocks: list[Block]
+    imports: tuple[ImportEdge, ...] = ()  # the `@` references the file itself contains, with what each resolves to (spec 5.2)

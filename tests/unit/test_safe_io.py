@@ -3,6 +3,7 @@ import stat
 import sys
 
 import pytest
+from fs_support import link_dir, link_file
 from onemanband.safe_io import (
     FileMeta,
     UnsafePathError,
@@ -15,6 +16,7 @@ from onemanband.safe_io import (
     read_instruction,
     read_text,
     sha256_file,
+    walk_tree,
 )
 
 
@@ -235,3 +237,74 @@ def test_move_to_backup_moves_link_not_target(tmp_path):
     dest = move_to_backup(link, root=root, backup_dir=bk)
     assert not link.is_symlink() and dest.is_symlink()
     assert target.read_text() == "keep me"
+
+
+def test_read_instruction_skips_a_file_with_a_line_over_the_cap(tmp_path):
+    ok, bad, bad_crlf = tmp_path / "ok.md", tmp_path / "bad.md", tmp_path / "bad-crlf.md"
+    ok.write_text("a\n" + "y" * 100_000 + "\nb\n", encoding="utf-8", newline="\n")  # a line of exactly 100 000 characters is allowed
+    bad.write_text("a\n" + "y" * 100_001 + "\nb\n", encoding="utf-8", newline="\n")
+    bad_crlf.write_bytes(b"a\r\n" + b"y" * 100_001 + b"\r\nb\r\n")
+    assert read_instruction(ok, root=tmp_path) is not None
+    assert read_instruction(bad, root=tmp_path) is None and read_instruction(bad_crlf, root=tmp_path) is None  # skipped whole, like an oversized file
+    assert read_instruction(bad, root=tmp_path, max_line=100_001) is not None
+    multibyte = tmp_path / "multibyte.md"  # the cap counts characters, not bytes
+    multibyte.write_text("é" * 100_000, encoding="utf-8")
+    assert read_instruction(multibyte, root=tmp_path) is not None
+
+
+def test_walk_tree_is_sorted_top_down_and_splits_entries_by_kind(tmp_path):
+    for rel in ("b/two.md", "b/c/deep.md", "a/one.md", "top.md", ".hidden/x.md"):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x", encoding="utf-8")
+    seen = [(d, dirs, files) for d, dirs, files, _links, _others in walk_tree(tmp_path)]
+    assert seen == [
+        ("", [".hidden", "a", "b"], ["top.md"]), (".hidden", [], ["x.md"]), ("a", [], ["one.md"]), ("b", ["c"], ["two.md"]), ("b/c", [], ["deep.md"]),
+    ]
+
+
+def test_walk_tree_honours_pruning_in_place(tmp_path):
+    for rel in ("keep/a.md", "drop/b.md"):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x", encoding="utf-8")
+    out = []
+    for d, dirs, files, _l, _o in walk_tree(tmp_path):
+        dirs[:] = [x for x in dirs if x != "drop"]
+        out.append((d, files))
+    assert out == [("", []), ("keep", ["a.md"])]
+
+
+def test_walk_tree_never_enters_a_link_and_lists_it(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "real").mkdir()
+    (root / "real" / "a.md").write_text("x", encoding="utf-8")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "secret.md").write_text("x", encoding="utf-8")
+    link_dir(root / "docs", tmp_path / "outside")  # a symlink, or an NTFS junction (which os.walk goes into on Windows)
+    rows = list(walk_tree(root))
+    assert [(d, dirs, files, links) for d, dirs, files, links, _ in rows] == [("", ["real"], [], ["docs"]), ("real", [], ["a.md"], [])]
+
+
+def test_walk_tree_lists_a_file_link_apart_from_files(tmp_path):
+    (tmp_path / "real.md").write_text("x", encoding="utf-8")
+    link_file(tmp_path / "AGENTS.md", tmp_path / "real.md")
+    ((_, _, files, links, _others),) = walk_tree(tmp_path)
+    assert files == ["real.md"] and links == ["AGENTS.md"]
+
+
+def test_walk_tree_reports_a_directory_it_cannot_list(tmp_path, monkeypatch):
+    (tmp_path / "locked").mkdir()
+    (tmp_path / "ok").mkdir()
+    real = os.scandir
+
+    def scandir(p="."):
+        if os.fspath(p).endswith("locked"):
+            raise PermissionError("denied")
+        return real(p)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    errors = []
+    rows = [d for d, *_ in walk_tree(tmp_path, on_error=lambda rel, e: errors.append((rel, type(e).__name__)))]
+    assert rows == ["", "ok"] and errors == [("locked", "PermissionError")]

@@ -1,0 +1,59 @@
+{
+ "activations": [
+  [
+   "AGENTS.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "GEMINI.md",
+   "always",
+   null,
+   1,
+   null,
+   null
+  ],
+  [
+   ".agents/rules/draft.md",
+   "not-loaded",
+   null,
+   2,
+   null,
+   "antigravity-rule-discarded"
+  ],
+  [
+   ".agents/rules/security.md",
+   "always",
+   null,
+   3,
+   null,
+   null
+  ],
+  [
+   ".agents/rules/typescript.md",
+   "scoped",
+   null,
+   4,
+   null,
+   null
+  ],
+  [
+   "packages/legacy/AGENTS.md",
+   "not-loaded",
+   null,
+   5,
+   null,
+   "below-workspace"
+  ]
+ ],
+ "metrics": {
+  "always": 116,
+  "scoped": 16,
+  "on_demand_index": 0,
+  "duplicate": 6,
+  "files": 4
+ }
+}

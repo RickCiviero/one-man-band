@@ -1,0 +1,1 @@
+- A plain Markdown file in the rules folder: Cursor ignores it.

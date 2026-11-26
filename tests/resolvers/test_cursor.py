@@ -83,7 +83,7 @@ def test_cursorrules_oversized_is_finding(tmp_path):
     root = build(tmp_path, {".cursorrules": "x" * (1_048_576 + 1)})
     acts, view = run(root, "cursor")
     assert [(f.code, f.path) for f in view.findings] == [("oversized", ".cursorrules")] and state(acts, ".cursorrules") == []
-    put(root, ".cursorrules", "x" * 1_048_576)  # exactly the cap is read
+    put(root, ".cursorrules", ("x" * 1023 + "\n") * 1024)  # exactly the cap is read (in lines: one line over 100 000 characters is skipped too)
     acts, view = run(root, "cursor")
     assert codes(view) == [] and state(acts, ".cursorrules") == ["always"]
 

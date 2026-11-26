@@ -1,12 +1,178 @@
-import sys
+"""Command line. Prints ids, counts and paths only; instruction text appears solely in `preview`."""
 
-from . import __version__
+import argparse
+import json
+import os
+import secrets
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from . import __version__, paths
+from .batch import make_batches, write_batches
+from .doctor import doctor, render_doctor
+from .safe_io import read_text
+from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
+from .settings import USER_LEVELS, load_settings
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="one-man-band", description="Every instrument. One player. No wrong notes.")
+    ap.add_argument("--version", action="version", version=f"one-man-band {__version__}")
+    sub = ap.add_subparsers(dest="cmd")
+    s = sub.add_parser("scan", help="find every instruction file, say what each tool loads and costs, and write the batches (nothing in the project)")
+    s.add_argument("--surfaces", default="auto", help="a,b or auto (the tools the repository and your home show)")
+    s.add_argument("--mode", choices=MODES, default="lossless")
+    s.add_argument("--keep-scoped", action="store_true", help="leave native path-scoped files where they are")
+    s.add_argument("--user-level", choices=USER_LEVELS, default="report", help="off: ignore user files; report: measure them; analyze: send them")
+    s.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="a path to leave out (repeat the option for more)")
+    s.add_argument("--claude-mode", choices=CLAUDE_MODES, default="claude-md-or-agents-md", help="the Project instructions setting of Claude Code")
+    s.add_argument("--yes-expensive", action="store_true", help=f"go on when the analysis would cost more than {COST_GATE:,} est. tokens")
+    s.add_argument("--out", metavar="DIR", help="write the run here (an empty or new folder) instead of the state directory")
+    s.add_argument("--json", action="store_true", help="print the inventory as JSON instead of the card")
+    p = sub.add_parser("preview", help="print batch N exactly as the model will read it")
+    p.add_argument("target", help="the batch number")
+    sub.add_parser("clean", help="delete the batches of the current run")
+    sub.add_parser("doctor", help="what One Man Band sees and can write here, and what is unverified")
+    return ap
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ run files
+
+
+def _pointer() -> Path:
+    return paths.state_dir(os.environ, sys.platform) / "current-run.json"
+
+
+def _current_run() -> Path | None:
+    try:
+        return Path(json.loads(read_text(_pointer()))["dir"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _make_run_dir(out: str | None) -> tuple[str, Path]:
+    run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(3)
+    if out:
+        d = Path(out)
+        if d.exists() and (not d.is_dir() or any(d.iterdir())):
+            raise ValueError(f"{d} is not empty: give --out an empty or a new folder")
+    else:
+        d = paths.state_dir(os.environ, sys.platform) / "runs" / run_id
+    d.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(d, 0o700)  # nosem: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions (owner-only on purpose)
+    return run_id, d
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- commands
+
+
+def _cmd_scan(args) -> int:
+    root = project_root(Path.cwd())
+    surfaces = None if args.surfaces in ("auto", "") else [s.strip() for s in args.surfaces.split(",") if s.strip()]
+    inv = scan(
+        root, surfaces=surfaces, mode=args.mode, keep_scoped=args.keep_scoped, user_level=args.user_level, excludes=args.exclude,
+        claude_mode=args.claude_mode, env=os.environ, platform=sys.platform,
+    )
+    batches, redacted = make_batches(inv)
+    est = analysis_tokens(inv)
+    settings = load_settings(os.environ, sys.platform)
+    doc: dict = {"inventory": inventory_json(inv), "analysis_tokens": est, "batches": len(batches), "redacted": dict(redacted)}
+    lines = [] if args.json else [card(inv, batches=len(batches))]
+    stop, why = 0, ""
+    if len(batches) > settings.max_batches:  # first: --yes-expensive does not lift it
+        stop = 4
+        why = f"Too many batches: {len(batches)} exceed max_batches ({settings.max_batches}). Narrow it: --surfaces, --exclude, --user-level off."
+    elif est > COST_GATE and not args.yes_expensive:
+        stop, why = 3, f"The analysis would use about {est:,} est. tokens, more than {COST_GATE:,}. Re-run with --yes-expensive to continue."
+    elif not inv.files:
+        why = "Nothing to consolidate: no instruction files found."
+    if stop or not inv.files:
+        doc.update({"error": why, "exit": stop})
+        print(json.dumps(doc, indent=1) if args.json else "\n".join([*lines, why]))
+        return stop
+    run_id, d = _make_run_dir(args.out)
+    try:
+        write_batches(batches, d)
+        doc.update({"run_id": run_id, "run_dir": str(d)})
+        record = {**doc["inventory"], "run_id": run_id, "created": datetime.now(UTC).isoformat()}
+        (d / "inventory.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+        _pointer().parent.mkdir(parents=True, exist_ok=True)
+        _pointer().write_text(json.dumps({"run_id": run_id, "dir": str(d)}), encoding="utf-8")
+    except BaseException:
+        for f in d.iterdir():  # S8: private run data does not outlive a failure
+            f.unlink(missing_ok=True)
+        d.rmdir()
+        raise
+    if args.json:
+        print(json.dumps(doc, indent=1))
+        return 0
+    if redacted:
+        lines.append(f"Redacted before sending: {sum(redacted.values())} ({', '.join(f'{k} {v}' for k, v in redacted.most_common())})")
+    lines += [f"Batches: {len(batches)} (~{sum(b.est_tokens for b in batches):,} est. tokens)", f"Run: {run_id}", f"Run directory: {d}"]
+    print("\n".join(lines))
+    return 0
+
+
+def _cmd_preview(args) -> int:
+    d = _current_run()
+    f = d / f"batch-{int(args.target):03d}.txt" if d and args.target.isdigit() else None
+    if not f or not f.is_file():
+        print("No such batch. Run `scan` first, then give a batch number from 1 to the number of batches.")
+        return 2
+    text = read_text(f)
+    out = getattr(sys.stdout, "buffer", None)
+    if out is None:
+        sys.stdout.write(text)
+    else:  # UTF-8 whatever the console is: the model reads exactly what is in the file
+        sys.stdout.flush()
+        out.write(text.encode("utf-8"))
+        out.flush()
+    return 0
+
+
+def _cmd_clean(args) -> int:
+    d = _current_run()
+    gone = 0
+    if d and (d / "inventory.json").is_file():  # only a folder a scan wrote (the inventory is the mark; `clean` never deletes it)
+        for f in d.iterdir():  # and in it only the batches and their manifest
+            if f.is_file() and (f.name == "manifest.json" or (f.name.startswith("batch-") and f.name.endswith(".txt"))):
+                f.unlink()
+                gone += 1
+        try:
+            d.rmdir()  # only when nothing else is left in it
+        except OSError:
+            pass
+    print(f"Cleaned: {gone} file(s) deleted." if gone else "Nothing to clean.")
+    return 0
+
+
+def _cmd_doctor(args) -> int:
+    rows = doctor(os.environ, sys.platform)
+    print(render_doctor(rows), end="")
+    return 1 if any(status == "fail" for _, status, _ in rows) else 0
+
+
+COMMANDS = {"scan": _cmd_scan, "preview": _cmd_preview, "clean": _cmd_clean, "doctor": _cmd_doctor}
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if args == ["--version"]:
-        print(f"one-man-band {__version__}")
-        return 0
-    print("usage: one-man-band --version", file=sys.stderr)
-    return 2
+    for stream in (sys.stdout, sys.stderr):  # a path the console cannot encode must not end the run with a traceback
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError, OSError):
+            pass
+    ap = _build_parser()
+    try:
+        args = ap.parse_args(argv)
+    except SystemExit as e:  # argparse exits on --version, --help and bad usage; the CLI returns codes instead
+        return e.code if isinstance(e.code, int) else 2
+    if not args.cmd:
+        ap.print_usage(sys.stderr)
+        return 2
+    try:
+        return COMMANDS[args.cmd](args)
+    except (ValueError, OSError) as e:
+        print(f"error: {e}")
+        return 2

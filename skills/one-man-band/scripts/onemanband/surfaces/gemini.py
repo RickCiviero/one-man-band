@@ -2,17 +2,14 @@
 
 import json
 import posixpath
-from pathlib import Path
 
 from .. import paths
-from ..safe_io import read_text
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, add_load, expand_imports, read_noting, where
+from . import Activation, Collector, ResolveContext, add_load, expand_imports, read_noting, read_user, where
 
 NAME = "gemini-cli"
 DEFAULT = ("GEMINI.md",)
 MAX_NAMES = 16
-CAP = 1_048_576  # the per-file cap of the project reader
 
 
 def _bad_name(n: str) -> bool:
@@ -24,21 +21,6 @@ def _bad_name(n: str) -> bool:
     return size > 255 or "/" in n or "\\" in n or ":" in n or "\x00" in n or n in ("", ".", "..")
 
 
-def _read_user(view: ProjectView, path: Path) -> str | None:
-    """The user settings file, with the project reader's cap and the same findings (a missing file is not a finding)."""
-    try:
-        return read_text(path, max_bytes=CAP)
-    except (FileNotFoundError, NotADirectoryError):
-        return None
-    except OSError:
-        try:
-            big = path.stat().st_size > CAP
-        except OSError:
-            big = False
-        view.add("oversized" if big else "unreadable", path.as_posix(), "warn", "over 1 MiB, skipped" if big else "exists but is not a readable file")
-        return None
-
-
 def _names(view: ProjectView, ctx: ResolveContext) -> list[str]:
     """`context.fileName` from the project settings, else the user settings, else GEMINI.md [builder call: the project file wins].
 
@@ -47,7 +29,8 @@ def _names(view: ProjectView, ctx: ResolveContext) -> list[str]:
     """
     user = paths.home_dir(ctx.env) / ".gemini" / "settings.json"
     chosen: list[str] = []
-    for label, text in ((".gemini/settings.json", read_noting(view, ".gemini/settings.json")), (user.as_posix(), _read_user(view, user))):
+    project, personal = read_noting(view, ".gemini/settings.json"), read_user(view, user, missing_ok=True)
+    for label, text in ((".gemini/settings.json", project), (user.as_posix(), personal)):
         if text is None:
             continue
         try:

@@ -1,0 +1,27 @@
+{
+ "activations": [
+  [
+   "AGENTS.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "packages/legacy/AGENTS.md",
+   "not-loaded",
+   null,
+   1,
+   null,
+   "off-path"
+  ]
+ ],
+ "metrics": {
+  "always": 86,
+  "scoped": 0,
+  "on_demand_index": 0,
+  "duplicate": 0,
+  "files": 1
+ }
+}

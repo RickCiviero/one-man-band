@@ -1,0 +1,25 @@
+Sound check... 16 instruction files, 12 surfaces in use, 4 shadowed, 0 secrets.
+Surfaces: claude-code, codex, copilot-vscode, copilot-cli, copilot-github, copilot-instructions-only, cursor, gemini-cli, antigravity, windsurf, zed, cline
+
+Surface                        Always-on  Duplicates  Notes
+claude-code                     115 est.          0%  AGENTS.md skipped: a CLAUDE.md is present
+codex                            86 est.          0%
+copilot-vscode                  122 est.          5%
+copilot-cli                     245 est.         15%
+copilot-github                  189 est.         20%
+copilot-instructions-only        36 est.          0%
+cursor                          176 est.         22%  2 unverified
+gemini-cli                      101 est.          6%
+antigravity                     116 est.          5%
+windsurf                         86 est.          0%
+zed                              12 est.          0%  first match is .cursorrules: shadows 4
+cline                            98 est.          0%
+Findings: 0 fail, 7 warn, 1 info (details: inventory.json, or --json)
+  [warn] .agents/rules/draft.md antigravity-rule-discarded
+  [warn] .cursor/rules/old.md mdc-ignored
+  [warn] .github/copilot-instructions.md shadowed:zed
+  [warn] AGENTS.md claude-agents-md-suppressed
+  [warn] AGENTS.md shadowed:zed
+  [warn] CLAUDE.md shadowed:zed
+  [warn] GEMINI.md shadowed:zed
+Analysis ~ 7,552 est. tokens in 1 batch(es). Pays back after ~199 sessions of cursor (the surface that loads the most twice).

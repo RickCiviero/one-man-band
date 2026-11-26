@@ -7,7 +7,7 @@ files only `.devin/global_rules.md` loads when both exist. The docs give no prec
 
 from .. import paths
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, exists, matches_touched, parse_noting, read_noting, read_user, safe_scope, where
+from . import Activation, Collector, ResolveContext, matches_touched, parse_noting, read_noting, read_user, safe_scope, where
 
 NAME = "windsurf"
 CHAIN = ("AGENTS.md", "AGENTS.local.md", "AGENT.md")
@@ -59,7 +59,7 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
     if GLOBAL in view.files:
         out.add(GLOBAL, "always")
     if LEGACY_GLOBAL in view.files:
-        if exists(view, GLOBAL):  # "when both exist": existence decides, so a winner we cannot read (oversized, a link) still hides the legacy file
+        if view.exists(GLOBAL):  # "when both exist": existence decides, so a winner we cannot read (oversized, a link) still hides the legacy file
             out.add(LEGACY_GLOBAL, "shadowed", reason=f"overridden-by:{GLOBAL}")
         else:
             out.add(LEGACY_GLOBAL, "always")

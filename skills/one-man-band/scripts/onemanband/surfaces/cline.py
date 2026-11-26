@@ -8,7 +8,7 @@ file is still read.
 
 from .. import paths
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, is_dir, matches_touched, parse_noting, read_noting, read_user, safe_scope, where
+from . import Activation, Collector, ResolveContext, matches_touched, parse_noting, read_noting, read_user, safe_scope, where
 
 NAME = "cline"
 RULE_DIRS = (".clinerules/", ".cline/rules/")
@@ -58,7 +58,7 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
             vf = view.files[f]
             state, reason = _state(view, f, vf.frontmatter, vf.broken, w.touched, ctx.platform)
             out.add(f, state, reason=reason)
-    if not is_dir(view, ".clinerules") and read_noting(view, ".clinerules") is not None:  # the single legacy file, never a directory
+    if not view.is_dir(".clinerules") and read_noting(view, ".clinerules") is not None:  # the single legacy file, never a directory
         out.add(".clinerules", "always", reason="unverified")
     if "AGENTS.md" in view.files:
         out.add("AGENTS.md", "always")

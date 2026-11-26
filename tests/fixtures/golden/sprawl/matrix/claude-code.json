@@ -1,0 +1,59 @@
+{
+ "activations": [
+  [
+   "CLAUDE.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "README.md",
+   "always",
+   "CLAUDE.md",
+   1,
+   null,
+   null
+  ],
+  [
+   ".claude/rules/general.md",
+   "always",
+   null,
+   2,
+   null,
+   null
+  ],
+  [
+   ".claude/rules/testing.md",
+   "scoped",
+   null,
+   3,
+   null,
+   null
+  ],
+  [
+   "AGENTS.md",
+   "not-loaded",
+   null,
+   4,
+   null,
+   "claude-md-present"
+  ],
+  [
+   "packages/legacy/AGENTS.md",
+   "on-demand",
+   null,
+   5,
+   null,
+   null
+  ]
+ ],
+ "metrics": {
+  "always": 115,
+  "scoped": 16,
+  "on_demand_index": 0,
+  "duplicate": 0,
+  "files": 5
+ }
+}

@@ -5,9 +5,10 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,7 +35,7 @@ def contained(path: Path, root: Path) -> Path:
     return p
 
 
-def _is_link(p: Path) -> bool:
+def is_link(p: Path) -> bool:
     if p.is_symlink():
         return True
     try:
@@ -54,9 +55,50 @@ def has_link_below(path: Path, root: Path) -> bool:
     cur = abs_root
     for part in rel.parts:
         cur = cur / part
-        if (cur.exists() or cur.is_symlink()) and _is_link(cur):
+        if (cur.exists() or cur.is_symlink()) and is_link(cur):
             return True
     return False
+
+
+def _entry_kind(entry: os.DirEntry) -> Literal["dir", "file", "link", "other"]:
+    """What a directory entry is, without following it. A symlink and a Windows reparse point (a junction) are both a link."""
+    try:
+        if entry.is_symlink():
+            return "link"
+        st = entry.stat(follow_symlinks=False)
+    except OSError:
+        return "other"
+    if getattr(st, "st_file_attributes", 0) & _REPARSE_POINT:
+        return "link"
+    return "dir" if stat.S_ISDIR(st.st_mode) else "file" if stat.S_ISREG(st.st_mode) else "other"
+
+
+def walk_tree(
+    root: Path, *, on_error: Callable[[str, OSError], None] | None = None
+) -> Iterator[tuple[str, list[str], list[str], list[str], list[str]]]:
+    """Top-down walk of `root` that never enters a symlink or a junction (`os.walk` goes into a junction on Windows).
+
+    Yields (rel_dir, dirs, files, links, others), every list sorted. `rel_dir` is `/`-separated and "" for the root. `dirs` are real directories
+    and may be pruned in place, as with `os.walk`; `files` are regular files; `links` are symlinks and junctions, to a file or a directory;
+    `others` are sockets, pipes and devices (never opened by the callers). A directory that cannot be listed goes to `on_error(rel_dir, error)`.
+    """
+    todo = [""]
+    while todo:
+        rel = todo.pop()
+        dirs, files, links, others = [], [], [], []
+        lists = {"dir": dirs, "file": files, "link": links, "other": others}
+        try:
+            with os.scandir(Path(root) / rel if rel else root) as entries:
+                for e in entries:
+                    lists[_entry_kind(e)].append(e.name)
+        except OSError as e:
+            if on_error:
+                on_error(rel, e)
+            continue
+        for names in lists.values():
+            names.sort()
+        yield rel, dirs, files, links, others
+        todo.extend(f"{rel}/{d}" if rel else d for d in reversed(dirs))
 
 
 def _open_fd(path: Path) -> int:
@@ -135,7 +177,7 @@ def check_target(path: Path, root: Path, expect_sha256: str | None) -> Path:
     cur = abs_root
     for part in rel.parts:  # no symlink or junction anywhere below the root
         cur = cur / part
-        if (cur.exists() or cur.is_symlink()) and _is_link(cur):
+        if (cur.exists() or cur.is_symlink()) and is_link(cur):
             raise UnsafePathError(f"{cur} is a link")
     target = contained(abs_p, abs_root)
     if sha256_file(target) != expect_sha256:
@@ -178,8 +220,9 @@ class FileMeta:
     bytes: int
 
 
-def read_instruction(path: Path, *, root: Path, max_bytes: int = 1_048_576) -> tuple[str, FileMeta] | None:
-    """Read one instruction file inside `root`, never through a link. None above the cap (caller records `oversized`)."""
+def read_instruction(path: Path, *, root: Path, max_bytes: int = 1_048_576, max_line: int = 100_000) -> tuple[str, FileMeta] | None:
+    """Read one instruction file inside `root`, never through a link. None above a cap (caller records `oversized`): more than `max_bytes`
+    bytes, or a line of more than `max_line` characters. The file is skipped whole, so no module downstream sees a line it was not built for."""
     p = Path(os.path.abspath(path))
     if has_link_below(p, root):
         raise UnsafePathError(f"{p} is outside {root} or has a link on the way")
@@ -194,7 +237,10 @@ def read_instruction(path: Path, *, root: Path, max_bytes: int = 1_048_576) -> t
     lf = data.count(b"\n") - crlf
     eol = "mixed" if crlf and lf else "\r\n" if crlf else "\n"
     meta = FileMeta(eol, data.startswith(_BOM), hashlib.sha256(data).hexdigest(), len(data))
-    return data.decode("utf-8-sig", errors="replace"), meta
+    text = data.decode("utf-8-sig", errors="replace")
+    if any(len(line.rstrip("\r")) > max_line for line in text.split("\n")):
+        return None
+    return text, meta
 
 
 def move_to_backup(path: Path, *, root: Path, backup_dir: Path) -> Path:

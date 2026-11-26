@@ -1,0 +1,35 @@
+{
+ "activations": [
+  [
+   "GEMINI.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   "AGENTS.md",
+   "always",
+   null,
+   1,
+   null,
+   null
+  ],
+  [
+   "packages/legacy/AGENTS.md",
+   "on-demand",
+   null,
+   2,
+   null,
+   null
+  ]
+ ],
+ "metrics": {
+  "always": 101,
+  "scoped": 0,
+  "on_demand_index": 0,
+  "duplicate": 6,
+  "files": 3
+ }
+}

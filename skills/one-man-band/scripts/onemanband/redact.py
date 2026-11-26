@@ -89,8 +89,12 @@ def _windows(text: str):
             return
 
 
-def redact(text: str, *, pii: bool = False) -> tuple[str, Counter[str]]:
-    text = text.encode("utf-8", "replace").decode("utf-8")  # lone surrogates from hostile JSON would crash every writer
+def _clean(text: str) -> str:
+    return text.encode("utf-8", "replace").decode("utf-8")  # lone surrogates from hostile JSON would crash every writer; each becomes one `?`
+
+
+def _merged(text: str, pii: bool) -> list[tuple[int, int, str]]:
+    """The matches of the rules and of the entropy check, overlapping ones merged into one (start, end, name); the most specific rule names it."""
     rules = RULES + (PII_RULES if pii else ())
     entropy_idx = len(RULES)
     spans: list[tuple[int, int, int, str]] = []  # (start, end, priority, name)
@@ -102,22 +106,32 @@ def redact(text: str, *, pii: bool = False) -> tuple[str, Counter[str]]:
             if _looks_secret(m.group()):
                 spans.append((off + m.start(), off + m.end(), entropy_idx, "high-entropy"))
     spans.sort(key=lambda s: (s[0], s[2]))
-
-    out: list[str] = []
-    counts: Counter[str] = Counter()
-    pos = 0
-    cur: list | None = None  # merged [start, end, priority, name]; the most specific rule names it
-    for start, end, prio, name in [*spans, (len(text) + 1, len(text) + 1, 0, "")]:
-        if cur and start < cur[1]:
+    merged: list[list] = []  # [start, end, priority, name]
+    for start, end, prio, name in spans:
+        if merged and start < merged[-1][1]:
+            cur = merged[-1]
             cur[1] = max(cur[1], end)
             if prio < cur[2]:
                 cur[2], cur[3] = prio, name
-            continue
-        if cur:
-            out.append(text[pos : cur[0]])
-            out.append("~" if cur[3] == "home-path" else f"[REDACTED:{cur[3]}]")
-            counts[cur[3]] += 1
-            pos = cur[1]
-        cur = [start, end, prio, name]
+        else:
+            merged.append([start, end, prio, name])
+    return [(s, e, n) for s, e, _, n in merged]
+
+
+def redact_spans(text: str, *, pii: bool = False) -> list[tuple[int, int, str]]:
+    """Where `redact` would replace something: (start, end, rule name) in the text as `redact` sees it (a lone surrogate counts as one character)."""
+    return _merged(_clean(text), pii)
+
+
+def redact(text: str, *, pii: bool = False) -> tuple[str, Counter[str]]:
+    text = _clean(text)
+    out: list[str] = []
+    counts: Counter[str] = Counter()
+    pos = 0
+    for start, end, name in _merged(text, pii):
+        out.append(text[pos:start])
+        out.append("~" if name == "home-path" else f"[REDACTED:{name}]")
+        counts[name] += 1
+        pos = end
     out.append(text[pos:])
     return "".join(out), counts

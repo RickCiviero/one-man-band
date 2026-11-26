@@ -152,7 +152,7 @@ def test_gemini_settings_that_cannot_be_read_are_findings(tmp_path):
     put(root, ".gemini/settings.json", " " * (1_048_576 + 1))  # over the 1 MiB cap
     acts, view = run(root, "gemini-cli")
     assert [(f.code, f.path) for f in view.findings] == [("oversized", ".gemini/settings.json")]
-    put(root, ".gemini/settings.json", " " * 1_048_576)  # exactly the cap is read (and is not JSON)
+    put(root, ".gemini/settings.json", (" " * 1023 + "\n") * 1024)  # exactly the cap is read, in lines under the line cap (and is not JSON)
     assert codes(run(root, "gemini-cli")[1]) == ["jsonc-settings"]
     (root / ".gemini" / "settings.json").unlink()
     (home / ".gemini" / "settings.json").rmdir()

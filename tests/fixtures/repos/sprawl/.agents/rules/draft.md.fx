@@ -1,0 +1,1 @@
+- A rule without a trigger is dropped by Antigravity.

@@ -1,0 +1,27 @@
+{
+ "activations": [
+  [
+   ".github/copilot-instructions.md",
+   "always",
+   null,
+   0,
+   null,
+   null
+  ],
+  [
+   ".github/instructions/api.instructions.md",
+   "not-loaded",
+   null,
+   1,
+   null,
+   "path-specific-unsupported"
+  ]
+ ],
+ "metrics": {
+  "always": 36,
+  "scoped": 0,
+  "on_demand_index": 0,
+  "duplicate": 0,
+  "files": 1
+ }
+}
