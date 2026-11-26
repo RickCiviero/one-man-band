@@ -1,5 +1,6 @@
 """Resolvers: which files a surface loads, when, and in which order. Types shared by every resolver live here."""
 
+import os
 import posixpath
 import sys
 from collections.abc import Callable, Iterable, Mapping
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from .. import frontmatter, imports
-from ..safe_io import read_text
+from ..safe_io import has_link_below, read_text
 from ..scope import Scope, _split_commas, glob_match, scope_of
 from ..view import ProjectView
 
@@ -159,14 +160,22 @@ CAP = 1_048_576  # the per-file cap of the project reader
 
 
 def is_dir(view: ProjectView, rel: str) -> bool:
-    """True when `rel` is a directory of the project: a view file lies under it, or the disk says so (a directory holding no .md file, say
-    only `.txt` rules, shows nothing in the view). A stat, not a read."""
+    """True when `rel` is a directory of the project, not a link to one: a view file lies under it, or the disk says so (a directory holding no
+    .md file, say only `.txt` rules, shows nothing in the view). A stat, not a read, and a symlink or junction is never followed: it is not a
+    directory here, so `read_noting` reports it as a `link` and the name counts as present but skipped."""
     if any(f.startswith(rel + "/") for f in view.files):
         return True
+    target = view.root / rel
     try:
-        return (view.root / rel).is_dir()
+        return target.is_dir() and not has_link_below(target, view.root)
     except OSError:  # `is_dir` swallows only some errnos; a name the file system cannot look up is not a directory of ours
         return False
+
+
+def exists(view: ProjectView, rel: str) -> bool:
+    """True when something is at `rel`: a view file, or any entry on disk (a link, an oversized or an unreadable file, which the view does not
+    hold). A stat, not a read."""
+    return rel in view.files or os.path.lexists(view.root / rel)
 
 
 def read_user(view: ProjectView, path: Path) -> str | None:

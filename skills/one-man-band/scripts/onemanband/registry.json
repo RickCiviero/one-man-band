@@ -944,7 +944,8 @@
      "activation": "scoped",
      "frontmatter": [
       "paths",
-      "disabled"
+      "disabled",
+      "enabled"
      ],
      "imports": "none"
     },
@@ -955,7 +956,8 @@
      "activation": "scoped",
      "frontmatter": [
       "paths",
-      "disabled"
+      "disabled",
+      "enabled"
      ],
      "imports": "none"
     },
@@ -1037,7 +1039,8 @@
    "notes": [
     "Workspace rules win over global rules. On Windows the Documents folder can be under OneDrive.",
     "Docs re-read 2026-11-26 (docs.cline.bot, and docs/customization/cline-rules.mdx in the Cline repository): a rule without frontmatter is always active; paths is a list of globs and the rule is active when any matches; paths: [] never activates; frontmatter that cannot be parsed fails open (the rule is active, its raw content is read). The resolver follows all of it.",
-    "Source read 2026-11-26 (cline/cline at 2a0f048), not in the docs: a paths value that is not a non-empty list of strings is ignored, so the rule would be always on; the resolver reads it as scoped with a finding and never widens. disabled: true, or enabled: false when disabled is absent, switches a rule off (the resolver says not-loaded).",
+    "Source read 2026-11-26 (cline/cline at 2a0f048), not in the docs: a paths value that is not a non-empty list of strings is ignored, so the rule would be always on; the resolver reads it as scoped with a finding and never widens.",
+    "The `disabled` and `enabled` frontmatter flags are source-only, unverified (Cline's own rule toggle writes `disabled`). The resolver reads `disabled: true` or `enabled: false` as switched off (`enabled` only narrows, so a contradictory pair is off), and a value that is not a boolean as manual with a finding, never as on.",
     "Source: the SDK rule loader reads only the files directly inside a rules directory, while the older extension loader also lists subfolders, and .clinerules/workflows, hooks and skills hold no rules. The resolver takes the narrower reading: direct children only, a file below is not-loaded (reason nested-rule). Rule files may also be .markdown or .txt; only .md files are scanned.",
     "Source: a single .clinerules file is still read as a legacy rule file (resolved as always, reason unverified); the documented layout is the directory. Cline also detects .cursor/rules/*.mdc, which is not modelled. The SDK loader may drop a rule whose frontmatter cannot be parsed instead of failing open: a probe question."
    ]
@@ -1080,6 +1083,7 @@
    ],
    "notes": [
     "Docs read 2026-11-26 (opencode.ai/docs/rules): every AGENTS.md from the working directory up toward the home directory is read (outside the home directory it stops at the project root); in any directory without an AGENTS.md, CLAUDE.md is read instead. Files below the working directory load when the agent reads that area.",
+    "The resolver walks from the project root down to the working directory and stops at the project root, while the docs read go up toward the home directory: a file above the project is not seen.",
     "Not modelled: the global ~/.config/opencode/AGENTS.md (else ~/.claude/CLAUDE.md), which loads first.",
     "Seeded from third-party summaries (see sources), then checked against the docs above."
    ]
@@ -1130,6 +1134,7 @@
    ],
    "notes": [
     "Docs read 2026-11-26 (ampcode.com/docs/customize/agents-md): AGENTS.md in the working directory (or the workspace roots) and its parent directories up to $HOME is always included; if a directory has no AGENTS.md but has AGENT.md or CLAUDE.md, that file is included instead. Which of the two wins when both exist is not stated, so both are read. AGENTS.md files below load when the agent reads a file in that subtree.",
+    "The resolver walks from the project root down to the working directory and stops at the project root, while the docs read go up to $HOME: a file above the project is not seen.",
     "Not modelled: $HOME/.config/amp/AGENTS.md, $HOME/.config/AGENTS.md and the system-wide ampcode AGENTS.md files, all always included.",
     "Seeded from third-party summaries (see sources), then checked against the docs above."
    ]

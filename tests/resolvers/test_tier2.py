@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,6 +21,19 @@ def got(acts):
 
 def user_files(acts, home):
     return {Path(a.file).relative_to(home).as_posix(): (a.state, a.reason) for a in acts if Path(a.file).is_absolute()}
+
+
+def link_dir(link, target):
+    """`link` -> the directory `target`: a symlink where that works, else an NTFS junction (no privilege needed); skips where neither can be made.
+    (The `mklink` call is test setup only: runtime code never starts a process.)"""
+    try:
+        link.symlink_to(target, target_is_directory=True)
+        return
+    except (OSError, NotImplementedError):
+        pass
+    if sys.platform == "win32" and subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True).returncode == 0:
+        return
+    pytest.skip("directory links unavailable")
 
 
 def test_every_surface_has_a_resolver():
@@ -99,6 +115,31 @@ def test_zed_symlinked_rules_file_is_a_link_finding(tmp_path):
     assert [(f.code, f.path) for f in view.findings] == [("link", ".rules")]
 
 
+def test_zed_junction_rules_is_a_link_finding_and_nothing_is_read_through_it(tmp_path, monkeypatch):
+    root = build(tmp_path, {"AGENTS.md": "a\n"})
+    put(tmp_path / "outside", "note.txt", "behind the link\n")
+    link_dir(root / ".rules", tmp_path / "outside")  # a link to a directory is not followed to find out what it is
+    opened = []
+    real = os.open
+    monkeypatch.setattr(os, "open", lambda path, *a, **k: (opened.append(os.fspath(path)), real(path, *a, **k))[1])
+    acts, view = run(root, "zed")
+    assert got(acts) == [(".rules", "always", "link"), ("AGENTS.md", "shadowed", "first-match:.rules")]  # present, but skipped: it still hides the rest
+    assert [(f.code, f.path, f.severity) for f in view.findings] == [("link", ".rules", "warn")]
+    assert opened and not [p for p in opened if "outside" in p or p.endswith(".rules")]  # AGENTS.md was opened; neither the link nor its target was
+
+
+def test_zed_matches_candidate_names_exactly_whatever_the_disk_does(tmp_path):
+    ctx = ResolveContext(cwd=tmp_path / "repo", env={"HOME": str(tmp_path / "nohome")}, platform="linux")
+    texts = {"agents.md": "x\n"}  # a stub view over a disk that ignores case: a read of AGENTS.md would find agents.md
+    view = ProjectView.from_texts(tmp_path / "repo", texts, fallback=lambda rel: texts.get(rel.lower()))
+    assert RESOLVERS["zed"](view, ctx) == [] and view.findings == []  # `AGENTS.md` is not in the view, so it is not reported as loaded
+    texts = {"AGENTS.md": "a\n", "agents.md": "x\n"}  # with the exact name present, that file is the one found
+    view = ProjectView.from_texts(tmp_path / "repo", texts, fallback=lambda rel: texts.get(rel.lower()))
+    assert got(RESOLVERS["zed"](view, ctx)) == [("AGENTS.md", "always", None)]
+    root = build(tmp_path, {"agents.md": "x\n"})  # the real thing on a case-insensitive file system (Windows, macOS); on Linux it is a plain miss
+    assert run(root, "zed")[0] == []
+
+
 # ---- Cline -----------------------------------------------------------------------------------------------------------------------------
 
 
@@ -130,6 +171,15 @@ def test_cline_single_clinerules_file_and_directory(tmp_path):
     assert got(acts) == [("AGENTS.md", "always", None)] and codes(view) == []
 
 
+def test_cline_clinerules_that_is_a_link_is_a_finding_not_a_directory(tmp_path):
+    root = build(tmp_path, {"AGENTS.md": "a\n"})
+    put(tmp_path / "outside", "note.txt", "behind the link\n")
+    link_dir(root / ".clinerules", tmp_path / "outside")  # not followed: it is neither read as the legacy file nor taken for a plain directory
+    acts, view = run(root, "cline")
+    assert got(acts) == [("AGENTS.md", "always", None)]
+    assert [(f.code, f.path, f.severity) for f in view.findings] == [("link", ".clinerules", "warn")]
+
+
 def test_cline_broken_frontmatter_active(tmp_path):
     R = ".clinerules/"
     root = build(tmp_path, {
@@ -158,7 +208,13 @@ def test_cline_paths_scope_and_switches(tmp_path):
         R + "never.md": "---\npaths: []\n---\nN\n",  # documented: `paths: []` never activates
         R + "off.md": "---\ndisabled: true\n---\nO\n",
         R + "legacy-off.md": "---\nenabled: false\n---\nO\n",
-        R + "on.md": "---\ndisabled: false\nenabled: false\n---\nO\n",  # `disabled` wins when it is a boolean
+        R + "on.md": "---\ndisabled: false\n---\nO\n",
+        R + "enabled.md": "---\nenabled: true\n---\nO\n",  # `enabled` only narrows: true switches nothing off
+        R + "both.md": "---\ndisabled: false\nenabled: false\n---\nO\n",  # a contradictory pair: `enabled: false` still switches the rule off
+        R + "quoted.md": '---\ndisabled: "true"\n---\nQ\n',  # a flag that is not a boolean is no switch to rely on: manual, with a finding, never always
+        R + "maybe.md": "---\ndisabled: maybe\n---\nQ\n",
+        R + "blank-flag.md": "---\ndisabled:\n---\nQ\n",
+        R + "enabled-text.md": '---\nenabled: "false"\n---\nQ\n',
         R + "string.md": "---\npaths: src/**\n---\nT\n",  # Cline wants a list; a string is not read as one, and never widens
         R + "null.md": "---\npaths:\n---\nT\n",
         R + "dots.md": "---\npaths: [./]\n---\nT\n",
@@ -172,11 +228,19 @@ def test_cline_paths_scope_and_switches(tmp_path):
         "plain.md": ("always", None), "empty-block.md": ("always", None), "unknown-key.md": ("always", None),
         "scoped.md": ("scoped", "matches-touched"), "elsewhere.md": ("scoped", None),
         "never.md": ("not-loaded", "paths-empty"), "off.md": ("not-loaded", "disabled"), "legacy-off.md": ("not-loaded", "disabled"), "on.md": ("always", None),
+        "enabled.md": ("always", None), "both.md": ("not-loaded", "disabled"),
+        "quoted.md": ("manual", "frontmatter-scope-unusable"), "maybe.md": ("manual", "frontmatter-scope-unusable"),
+        "blank-flag.md": ("manual", "frontmatter-scope-unusable"), "enabled-text.md": ("manual", "frontmatter-scope-unusable"),
         "string.md": ("scoped", "frontmatter-scope-unusable"), "null.md": ("scoped", "frontmatter-scope-unusable"), "dots.md": ("scoped", "frontmatter-scope-unusable"),
         "sub/nested.md": ("not-loaded", "nested-rule"), "workflows/deploy.md": ("not-loaded", "nested-rule"), "skills/x/SKILL.md": ("not-loaded", "nested-rule"),
     }
     assert (act(acts, ".cline/rules/sub/nested.md").state, act(acts, ".cline/rules/sub/nested.md").reason) == ("not-loaded", "nested-rule")
-    assert [f.path for f in view.findings if f.code == "frontmatter-scope-unusable"] == [R + "dots.md", R + "null.md", R + "string.md"]
+    assert {f.path[len(R):]: f.detail for f in view.findings if f.code == "frontmatter-scope-unusable" and "not a boolean" in f.detail} == {
+        "quoted.md": "disabled not a boolean", "maybe.md": "disabled not a boolean", "blank-flag.md": "disabled not a boolean", "enabled-text.md": "enabled not a boolean",
+    }
+    assert sorted(f.path[len(R):] for f in view.findings if f.code == "frontmatter-scope-unusable") == [
+        "blank-flag.md", "dots.md", "enabled-text.md", "maybe.md", "null.md", "quoted.md", "string.md",
+    ]
     assert act(run(root, "cline")[0], R + "scoped.md").reason is None  # nothing touched: scoped, no match
 
 
@@ -235,6 +299,10 @@ def test_windsurf_global_rules_precedence(tmp_path):
     (root / ".devin" / "global_rules.md").unlink()  # alone, the legacy file loads
     acts, _ = run(root, "windsurf")
     assert (act(acts, ".windsurf/global_rules.md").state, act(acts, ".windsurf/global_rules.md").reason) == ("always", None)
+    put(root, ".devin/global_rules.md", BIG)  # a winner we cannot read still hides the legacy file: the docs say "when both exist", and existence is a stat
+    acts, view = run(root, "windsurf")
+    assert (act(acts, ".windsurf/global_rules.md").state, act(acts, ".windsurf/global_rules.md").reason) == ("shadowed", "overridden-by:.devin/global_rules.md")
+    assert state(acts, ".devin/global_rules.md") == [] and [(f.code, f.path) for f in view.findings] == [("oversized", ".devin/global_rules.md")]  # its own finding
 
 
 def test_windsurf_rule_triggers_never_widen(tmp_path):
@@ -251,6 +319,9 @@ def test_windsurf_rule_triggers_never_widen(tmp_path):
         R + "dots.md": "---\ntrigger: glob\nglobs: ./\n---\nG\n",
         R + "broken.md": "---\ntrigger: always_on\nX\n",
         R + "sub/n.md": "---\ntrigger: always_on\n---\nN\n",  # the rule folders are flat
+        R + "x.mdc": "---\ntrigger: always_on\n---\nX\n",  # only .md files are rules (the registry and the spec say so), however they are written
+        R + "sub/z.mdc": "---\ntrigger: always_on\n---\nZ\n",
+        ".windsurf/rules/y.mdc": "---\ntrigger: always_on\n---\nY\n",
         ".windsurf/rules/legacy.md": "---\ntrigger: always_on\n---\nL\n",
     })
     acts, view = run(root, "windsurf", touched=("src/app.test.ts",))
@@ -261,6 +332,7 @@ def test_windsurf_rule_triggers_never_widen(tmp_path):
         R + "broken.md": ("manual", "frontmatter-broken"), R + "sub/n.md": ("not-loaded", "nested-rule"), ".windsurf/rules/legacy.md": ("always", None),
     }
     assert [a.file for a in acts if a.state == "always"] == [R + "on.md", ".windsurf/rules/legacy.md"]  # nothing malformed or unspecified is ever always
+    assert [state(acts, f) for f in (R + "x.mdc", R + "sub/z.mdc", ".windsurf/rules/y.mdc")] == [[], [], []]  # not a rule: no activation at all
     assert sorted(f.path for f in view.findings if f.code == "frontmatter-scope-unusable") == [R + "camel.md", R + "dots.md", R + "list.md", R + "noglobs.md"]
     assert [f.path for f in view.findings if f.code == "frontmatter-broken"] == [R + "broken.md"]
 
@@ -375,6 +447,16 @@ def test_shipped_registry_patterns_are_valid_globs():
                 glob_match(e["pattern"].removeprefix("~/"), "x/y.md", case_sensitive=True)  # raises ValueError on a bad pattern
 
 
+def test_generic_bad_registry_pattern_stays_loud_unlike_a_bad_path(tmp_path):
+    data = {"schema": 1, "as_of": "2026-11-26", "surfaces": {"kilo": {"tier": 3, "tool": "Kilo Code", "verified": False, "project": [
+        {"pattern": "docs/../*.md", "kind": "rule", "walk": "root", "activation": "always"},
+    ]}}}
+    (tmp_path / "bad.json").write_text(json.dumps(data), encoding="utf-8")
+    root = build(tmp_path, {"docs/a.md": "x\n"})
+    with pytest.raises(ValueError, match="glob pattern"):  # a registry bug is not a file problem: it must not turn into `path-unsupported` for every file
+        run(root, "kilo", opts={"registry": load_registry(tmp_path / "bad.json")})
+
+
 # ---- malformed input -------------------------------------------------------------------------------------------------------------------
 
 
@@ -399,12 +481,30 @@ def test_malformed_files_never_crash_a_task8_resolver(tmp_path):
         9: ("manual", "frontmatter-broken"), 10: ("manual", "no-trigger"), 11: ("manual", "no-trigger"), 12: ("manual", "no-trigger"), 13: ("manual", "no-trigger"),
     }  # none of them is always
     assert not [a for a in acts if a.state == "always" and "/rules/" in a.file]  # not in the user's folder either
-    acts, _ = run(root, "cline", home=home)
+    acts, view = run(root, "cline", home=home)
+    assert [(f.code, f.detail) for f in view.findings if f.path == ".clinerules/10.md"] == [("frontmatter-scope-unusable", "disabled not a boolean")]
     assert {int(a.file.split("/")[-1][:-3]): (a.state, a.reason) for a in acts if a.file.startswith(".clinerules/") and a.file.endswith(".md")} == {
         0: ("always", "frontmatter-broken"), 1: ("always", None), 2: ("always", "frontmatter-broken"), 3: ("always", "frontmatter-broken"),
         4: ("always", "frontmatter-broken"), 5: ("always", None), 6: ("always", "frontmatter-broken"), 7: ("always", None),
         8: ("scoped", "frontmatter-scope-unusable"),  # a malformed `paths` is the narrowest state, with a finding; unparsable frontmatter is Cline's fail-open case
-        9: ("always", "frontmatter-broken"), 10: ("always", None), 11: ("always", None), 12: ("always", None), 13: ("always", None),
+        9: ("always", "frontmatter-broken"), 10: ("manual", "frontmatter-scope-unusable"),  # `disabled: maybe`: no switch to rely on, so the narrower state
+        11: ("always", None), 12: ("always", None), 13: ("always", None),
     }
     acts, _ = run(root, "zed")
     assert got(acts)[0] == (".rules", "always", None)
+    # A name with a backslash is legal on Linux and macOS (and cannot be made on Windows): a view built from texts stands in for it. The glob matcher
+    # refuses such a path, so a surface that matches globs says it did not evaluate the file: not-loaded, `path-unsupported`, one finding, no crash.
+    # A surface with only literal names never runs a glob, so it has nothing to say about that file (as for any file it has no pattern for).
+    name = ".roo/rules/a\\b.md"
+    ctx = ResolveContext(cwd=root / "d3", env={"HOME": str(home)}, platform="linux")
+    reg = load_registry()
+    for sid in ("opencode", "amp", "kiro", "junie", *TIER3):
+        view = ProjectView.from_texts(root, {**files, name: "x\n"})
+        acts = RESOLVERS[sid](view, ctx)
+        globs = any(c in e["pattern"] for e in reg.surface(sid)["project"] for c in "*?[{")
+        assert [(a.state, a.reason) for a in acts if a.file == name] == ([("not-loaded", "path-unsupported")] if globs else []), sid
+        assert [(f.code, f.severity) for f in view.findings if f.path == name] == ([("path-unsupported", "warn")] if globs else []), sid
+        assert [a.order for a in acts] == list(range(len(acts))), sid
+    assert {sid for sid in ("opencode", "amp", "kiro", "junie", *TIER3) if any(c in e["pattern"] for e in reg.surface(sid)["project"] for c in "*?[{")} == {
+        "kiro", "roo", "kilo", "continue", "augment",
+    }  # the five that match globs: the check above is not vacuous

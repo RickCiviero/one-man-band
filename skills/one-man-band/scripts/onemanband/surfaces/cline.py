@@ -2,7 +2,8 @@
 
 Workspace rules win over global ones, so they come first. A rule without frontmatter is always active; `paths` (a list of globs) makes it scoped
 and `paths: []` never activates it (docs.cline.bot, Conditional Rules). From Cline's source (cline/cline, read 2026-11-26), not its docs:
-only files directly inside a rules directory are rules, `disabled: true` switches a rule off, and a single `.clinerules` file is still read.
+only files directly inside a rules directory are rules, `disabled: true` (or `enabled: false`) switches a rule off, and a single `.clinerules`
+file is still read.
 """
 
 from .. import paths
@@ -21,9 +22,15 @@ def _state(view: ProjectView, f: str, fm: dict, broken: bool, touched: list[str]
         # Rules). So this malformed file is `always`. That is what Cline loads, not a widening on our side, and it is the one such case: the view has
         # already reported the `frontmatter-broken` finding.
         return "always", "frontmatter-broken"
-    disabled = fm.get("disabled")
-    if disabled is True or (not isinstance(disabled, bool) and fm.get("enabled") is False):  # the flag Cline's rule toggle writes, and the older one
+    # `disabled` is the flag Cline's own rule toggle writes and `enabled` the older one; both come from the source, not the docs. `enabled` only
+    # narrows: `enabled: false` switches a rule off whatever `disabled` says. A flag that is not a boolean is no switch to rely on: manual, never on.
+    unsure = [k for k in ("disabled", "enabled") if k in fm and not isinstance(fm[k], bool)]
+    for k in unsure:
+        view.add("frontmatter-scope-unusable", f, "warn", f"{k} not a boolean")
+    if fm.get("disabled") is True or fm.get("enabled") is False:
         return "not-loaded", "disabled"
+    if unsure:
+        return "manual", "frontmatter-scope-unusable"
     if "paths" not in fm:
         return "always", None
     value = fm["paths"]

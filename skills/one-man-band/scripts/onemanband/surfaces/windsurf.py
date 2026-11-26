@@ -1,13 +1,13 @@
 """Windsurf (Devin Local) resolver (spec 6.1). Read from docs.devin.ai, customizations, on 2026-11-26.
 
 `AGENTS.md`, `AGENTS.local.md` and `AGENT.md` are always on, at the root and in each directory down to the working directory. Rule files in
-`.devin/rules/` and in the legacy `.windsurf/rules/` both load, and `trigger` says when. Of the two `global_rules.md` files only
-`.devin/global_rules.md` loads when both exist. The docs give no precedence between files, so the order here is only a reading order.
+`.devin/rules/` and in the legacy `.windsurf/rules/` both load (the `.md` files in them), and `trigger` says when. Of the two `global_rules.md`
+files only `.devin/global_rules.md` loads when both exist. The docs give no precedence between files, so the order here is only a reading order.
 """
 
 from .. import paths
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, matches_touched, parse_noting, read_noting, read_user, safe_scope, where
+from . import Activation, Collector, ResolveContext, exists, matches_touched, parse_noting, read_noting, read_user, safe_scope, where
 
 NAME = "windsurf"
 CHAIN = ("AGENTS.md", "AGENTS.local.md", "AGENT.md")
@@ -59,13 +59,13 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
     if GLOBAL in view.files:
         out.add(GLOBAL, "always")
     if LEGACY_GLOBAL in view.files:
-        if GLOBAL in view.files:
+        if exists(view, GLOBAL):  # "when both exist": existence decides, so a winner we cannot read (oversized, a link) still hides the legacy file
             out.add(LEGACY_GLOBAL, "shadowed", reason=f"overridden-by:{GLOBAL}")
         else:
             out.add(LEGACY_GLOBAL, "always")
     for d in RULE_DIRS:
         for f in sorted(view.files):
-            if not f.startswith(d):
+            if not (f.startswith(d) and f.lower().endswith(".md")):  # only .md files are rules, as in the registry and the spec
                 continue
             if "/" in f[len(d) :]:
                 out.add(f, "not-loaded", reason="nested-rule")
