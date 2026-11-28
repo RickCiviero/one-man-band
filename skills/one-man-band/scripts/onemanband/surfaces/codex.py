@@ -3,9 +3,8 @@
 import posixpath
 
 from .. import paths
-from ..safe_io import read_text
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext
+from . import Activation, Collector, ResolveContext, read_user_why
 
 NAME = "codex"
 
@@ -23,14 +22,14 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
             view.add("codex-fallback-invalid", n, "warn", "a fallback filename must be a bare file name")
             continue
         names.append(n)
+    view.load_named(names)  # the fallback names are not in the registry: the view holds them only when asked
 
     winner = None  # the user-level file: $CODEX_HOME override, else AGENTS.md; not counted in the project cap
     for u in paths.tool_user_files(ctx.env, ctx.platform).get(NAME, []):
-        try:
-            nonempty = bool(read_text(u).strip())
-        except OSError:
-            nonempty = False
-        if not nonempty:
+        text, why = read_user_why(view, u)  # a file that cannot be read says why (link, oversized, unreadable); only a blank one is `empty`
+        if text is None:
+            out.add(u.as_posix(), "not-loaded", reason=why)
+        elif not text.strip():
             out.add(u.as_posix(), "not-loaded", reason="empty")
         elif winner:
             out.add(u.as_posix(), "shadowed", reason=f"overridden-by:{winner}")

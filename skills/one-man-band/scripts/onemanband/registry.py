@@ -1,11 +1,15 @@
 """The tool registry: which files each surface loads. `load_registry` validates strictly (unknown keys, ids, enums, duplicates, date)."""
 
 import json
+import posixpath
 import re
+from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 from .safe_io import read_text
+from .scope import glob_match
 
 TIER1 = (
     "claude-code", "codex", "copilot-vscode", "copilot-cli", "copilot-github", "copilot-instructions-only", "cursor", "gemini-cli", "antigravity",
@@ -123,3 +127,133 @@ def load_registry(path: Path | None = None) -> Registry:
         raise ValueError("registry: invalid JSON") from e
     _validate(data)
     return Registry(data)
+
+
+@lru_cache(maxsize=1)
+def shipped() -> Registry:
+    """The registry that ships with the package, loaded once."""
+    return load_registry()
+
+
+# ---- which registry entry names a path ----------------------------------------------------------------------------------------------------------
+
+_GLOB = frozenset("*?[{")
+RULE_KINDS = ("legacy", "mdc", "scoped", "rule")  # the kinds a rules folder gives, in the order that wins
+NAME_KINDS = ("local", "override", "review", "root", "fallback", "nested")  # the kinds a plain name gives, in the order that wins
+
+
+@dataclass(frozen=True)
+class Match:
+    kind: str
+    base: str  # the folder the file belongs to; "" for the project root
+    keys: tuple[str, ...]  # the frontmatter keys the registry names for this kind of file
+    variant_of: str | None = None  # a name that differs from a known one only in case: the known path
+
+
+@dataclass(frozen=True)
+class _Name:  # a registry pattern that is a file name: `AGENTS.md`, `.github/copilot-instructions.md`, `**/CLAUDE.md`
+    path: str
+    kind: str
+    nestable: bool  # the registry says tools look for it below the root too (or it sits in a dot folder, which is the tool's own)
+    keys: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RuleDir:  # a registry pattern that is a folder of rules: `.cursor/rules/**/*.mdc`
+    prefix: str
+    sub: str
+    kind: str
+    keys: tuple[str, ...]
+
+
+@lru_cache(maxsize=4)
+def _index(registry: Registry) -> tuple[dict[str, tuple[_Name, ...]], dict[str, tuple[_Name, ...]], tuple[RuleDir, ...]]:
+    """The names by file name, the same with the case folded, and the rules folders, from every surface's project patterns."""
+    names: dict[str, dict[_Name, None]] = {}
+    folded: dict[str, dict[_Name, None]] = {}
+    dirs: dict[RuleDir, None] = {}
+    for sid in registry.ids():
+        for e in registry.surface(sid).get("project", []):
+            pattern = e["pattern"]
+            deep = pattern.startswith("**/")
+            pattern = pattern[3:] if deep else pattern
+            segs, keys = pattern.split("/"), tuple(e.get("frontmatter", []))
+            glob_at = next((i for i, s in enumerate(segs) if _GLOB & set(s)), None)
+            if glob_at is not None:
+                glob_match(pattern, "x", case_sensitive=True)  # a bad glob in a registry is a bug in it: it fails here, loudly, not once per file
+            if glob_at is None:
+                nestable = deep or e["walk"] in ("ancestors", "root-to-cwd", "recursive") or (len(segs) > 1 and pattern.startswith("."))
+                n = _Name(pattern, e["kind"], nestable, keys)
+                names.setdefault(segs[-1], {})[n] = None
+                folded.setdefault(segs[-1].lower(), {})[n] = None
+            elif glob_at > 0:
+                dirs[RuleDir("/".join(segs[:glob_at]), "/".join(segs[glob_at:]), e["kind"], keys)] = None
+    return {k: tuple(v) for k, v in names.items()}, {k: tuple(v) for k, v in folded.items()}, tuple(dirs)
+
+
+def rule_dirs(registry: Registry) -> tuple[RuleDir, ...]:
+    return _index(registry)[2]
+
+
+def file_names(registry: Registry) -> frozenset[str]:
+    """The last segments of the registry's file-name patterns: `AGENTS.md`, `.cursorrules`, `copilot-instructions.md`, ..."""
+    return frozenset(_index(registry)[0])
+
+
+def _pick(hits: list[tuple[str, str, tuple[str, ...], str | None]]) -> Match:
+    """One kind for a file that several registry entries name. The entry that fits where the file really is wins: `.agents/AGENTS.md` is the
+    antigravity file, not an `AGENTS.md` inside a folder called `.agents`."""
+    shortest = min(len(b) for _, b, _, _ in hits)
+    hits = [h for h in hits if len(h[1]) == shortest]
+    kinds = {k for k, _, _, _ in hits}
+    keys = tuple(dict.fromkeys(key for _, _, ks, _ in hits for key in ks))
+    for k in RULE_KINDS:
+        if k in kinds:
+            _, base, _, variant = next(h for h in hits if h[0] == k)
+            return Match(k, base, keys, variant)
+    kind = next(k for k in NAME_KINDS if k in kinds)
+    _, base, _, variant = next(h for h in hits if h[0] == kind)
+    return Match("nested" if base and kind in ("root", "fallback") else kind, base, keys, variant)
+
+
+def classify(rel: str, registry: Registry) -> Match | None:
+    """What the registry makes of the repo-relative path `rel`, or None when it is no instruction file. A name that differs from a known one only
+    in case is a match too (it is read on Windows and macOS), with `variant_of` set. Raises ValueError for a path the glob matcher cannot take."""
+    names, folded, dirs = _index(registry)
+    hits: list[tuple[str, str, tuple[str, ...], str | None]] = []
+    for n in names.get(posixpath.basename(rel), ()):
+        if rel == n.path:
+            hits.append((n.kind, "", n.keys, None))
+        elif n.nestable and rel.endswith("/" + n.path):
+            hits.append((n.kind, rel[: -len(n.path) - 1], n.keys, None))
+    g = "/" + rel
+    for d in dirs:
+        at = g.find("/" + d.prefix + "/")
+        if at != -1 and glob_match(d.sub, g[at + len(d.prefix) + 2 :], case_sensitive=True):
+            hits.append((d.kind, g[1:at], d.keys, None))
+    if hits:
+        return _pick(hits)
+    low = rel.lower()
+    for n in folded.get(posixpath.basename(low), ()):
+        p = n.path.lower()
+        if low == p:
+            hits.append((n.kind, "", n.keys, n.path))
+        elif n.nestable and low.endswith("/" + p):
+            base = rel[: -len(p) - 1]
+            hits.append((n.kind, base, n.keys, f"{base}/{n.path}"))
+    return _pick(hits) if hits else None
+
+
+def under_rules_folder(rel: str, registry: Registry) -> bool:
+    """True when `rel` lies below a rules folder of the registry (`.cursor/rules/`, `.clinerules/`, ...), at the root or in a folder, at any depth."""
+    g = "/" + rel
+    return any(g.find("/" + d.prefix + "/") != -1 for d in rule_dirs(registry))
+
+
+def known_name(name: str, registry: Registry) -> bool:
+    """True when a bare file name is an instruction file wherever it lies: at the root and in a folder. A name a tool is configured with
+    (Gemini's `context.fileName`, Codex's fallback names) is usually not one of these."""
+    try:
+        return classify(name, registry) is not None and classify(f"x/{name}", registry) is not None
+    except ValueError:  # a backslash: the glob matcher cannot take it
+        return False

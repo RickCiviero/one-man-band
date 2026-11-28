@@ -158,18 +158,19 @@ def read_noting(view: ProjectView, rel: str) -> str | None:
 CAP = 1_048_576  # the per-file cap of the project reader
 
 
-def read_user(view: ProjectView, path: Path, *, missing_ok: bool = False) -> str | None:
-    """The text of a user-level file. It lies outside the project root, so `view.read` cannot serve it; the cap is the project reader's.
-    When it cannot be read a finding says why, by the one rule of the project reader: `link` for a symlink or junction (never followed),
-    `oversized` over the cap, `unreadable` for any other error; the result is None. A missing file is no finding when `missing_ok`."""
+def read_user_why(view: ProjectView, path: Path, *, missing_ok: bool = False) -> tuple[str | None, str | None]:
+    """The text of a user-level file, as (text, None). It lies outside the project root, so `view.read` cannot serve it; the cap is the project
+    reader's (1 MiB). When it cannot be read a finding says why, by the one rule of the project reader, and so does the second value: `link`
+    for a symlink or junction (never followed), `oversized` over the cap, `unreadable` for any other error. A missing file is (None, None)
+    and no finding when `missing_ok`."""
     if is_link(path):
         view.add("link", path.as_posix(), "warn", _UNREAD["link"])
-        return None
+        return None, "link"
     try:
-        return read_text(path, max_bytes=CAP)
+        return read_text(path, max_bytes=CAP), None
     except (FileNotFoundError, NotADirectoryError):
         if missing_ok:
-            return None
+            return None, None
     except OSError:
         pass
     try:
@@ -178,7 +179,12 @@ def read_user(view: ProjectView, path: Path, *, missing_ok: bool = False) -> str
         big = False
     why = "oversized" if big else "unreadable"
     view.add(why, path.as_posix(), "warn", _UNREAD[why])
-    return None
+    return None, why
+
+
+def read_user(view: ProjectView, path: Path, *, missing_ok: bool = False) -> str | None:
+    """The text of a user-level file, or None with a finding that says why (see `read_user_why`)."""
+    return read_user_why(view, path, missing_ok=missing_ok)[0]
 
 
 def parse_noting(view: ProjectView, f: str, text: str) -> tuple[dict, bool]:

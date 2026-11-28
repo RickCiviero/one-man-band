@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import repo_factory
 from fs_support import build
 from onemanband import batch as batch_mod
@@ -128,8 +129,8 @@ def test_a_file_bigger_than_a_batch_splits_at_block_boundaries(tmp_path):
 
 def test_a_block_bigger_than_a_batch_is_not_split(tmp_path):
     root = build(tmp_path, {"AGENTS.md": "```\n" + "x = 1\n" * 2000 + "```\n\n- After it.\n"})
-    batches, _ = make_batches(inventory(root, tmp_path), max_tokens=1000)
-    assert [b.block_ids for b in batches] == [["F1:B1"], ["F1:B2"]] and batches[0].est_tokens > 1000  # a batch of its own, over the size
+    with pytest.raises(batch_mod.BlockTooBig, match="F1:B1"):  # M1 ruling: exit 4 gate naming the block, never split
+        make_batches(inventory(root, tmp_path), max_tokens=1000)
 
 
 def test_a_file_with_no_blocks_is_not_sent_and_nothing_gives_no_batches(tmp_path):

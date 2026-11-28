@@ -5,9 +5,8 @@ Any file over 24,000 bytes after include expansion is cut there (finding `trunca
 """
 
 from .. import frontmatter, paths
-from ..safe_io import read_text
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, add_load, expand_imports, matches_touched, safe_scope, where
+from . import Activation, Collector, ResolveContext, add_load, expand_imports, matches_touched, read_user_why, safe_scope, where
 
 NAME = "antigravity"
 LIMIT = 24_000
@@ -71,10 +70,9 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
     gem = paths.home_dir(ctx.env) / ".gemini"
     for u in paths.tool_user_files(ctx.env, ctx.platform).get(NAME, []):  # global files: user level
         f = u.as_posix()
-        try:
-            text = read_text(u)
-        except OSError:
-            out.add(f, "not-loaded", reason="unreadable")
+        text, why = read_user_why(view, u)  # a file that cannot be read says why (link, oversized, unreadable), in a finding too
+        if text is None:
+            out.add(f, "not-loaded", reason=why)
             continue
         rel = u.relative_to(gem).parts
         state, reason = "always", None

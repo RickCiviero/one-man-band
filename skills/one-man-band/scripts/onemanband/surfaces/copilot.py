@@ -7,9 +7,8 @@ import hashlib
 from dataclasses import dataclass
 
 from .. import frontmatter, paths
-from ..safe_io import read_text
 from ..view import ProjectView
-from . import Activation, Collector, ResolveContext, add_load, expand_imports, matches_touched, safe_scope, where
+from . import Activation, Collector, ResolveContext, add_load, expand_imports, matches_touched, read_user_why, safe_scope, where
 
 REPO_WIDE = ".github/copilot-instructions.md"
 INSTRUCTIONS = ".github/instructions/"
@@ -70,10 +69,9 @@ def _resolve(s: _Surface, view: ProjectView, ctx: ResolveContext, path_specific:
     if s.user:
         for u in paths.tool_user_files(ctx.env, ctx.platform).get(s.sid, []):
             f = u.as_posix()
-            try:
-                text = read_text(u)
-            except OSError:
-                out.add(f, "not-loaded", reason="unreadable")
+            text, why = read_user_why(view, u)  # a file that cannot be read says why (link, oversized, unreadable), in a finding too
+            if text is None:
+                out.add(f, "not-loaded", reason=why)
                 continue
             if u.name == "copilot-instructions.md":
                 load(f, text, "user", includes=False)

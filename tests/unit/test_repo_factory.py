@@ -32,7 +32,7 @@ def test_markers_build_secrets_hidden_characters_and_big_files_at_test_time(tmp_
     root = repo_factory.make("gen", tmp_path / "repo")
     text = (root / "AGENTS.md").read_text(encoding="utf-8")
     assert "token " + repo_factory.SECRETS["github-pat"] + " end" in text and "{{" not in text
-    assert "zero​width and tag\U000e0041" in text
+    assert "zero\u200bwidth and tag\U000e0041" in text
     assert text.endswith("a line: with a colon\na line: with a colon\na line: with a colon\nabababab\n")
     assert (root / "plain.md").read_bytes() == b"{ no marker } {{HOME}} stays\r\nas it is\r\n"  # no marker: byte for byte, CRLF included
     assert repo_factory.SECRETS["github-pat"].encode() not in b"".join(p.read_bytes() for p in (src / "gen").iterdir())  # the fixture holds the marker only

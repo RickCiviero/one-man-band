@@ -4,10 +4,9 @@ import json
 import posixpath
 
 from .. import frontmatter, imports, markdown, paths
-from ..safe_io import read_text
 from ..scope import glob_match
 from ..view import CLAUDE_NAMES, SETTINGS, ProjectView
-from . import Activation, Collector, ResolveContext, safe_scope
+from . import Activation, Collector, ResolveContext, read_user, safe_scope
 
 NAME = "claude-code"
 AGENTS_NAMES = ("AGENTS.md", ".claude/AGENTS.md")
@@ -108,10 +107,11 @@ def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
         out.add(managed.as_posix(), "always", reason="managed")
     for u in paths.tool_user_files(ctx.env, ctx.platform).get(NAME, []):
         state = "always"
-        if u.name != "CLAUDE.md":  # a user rule: `paths` makes it scoped
+        if u.name != "CLAUDE.md":  # a user rule: `paths` makes it scoped; one that cannot be read (a finding says why) or parsed is never `always`
+            text = read_user(view, u)
             try:
-                state = "scoped" if "paths" in frontmatter.parse(read_text(u))[0] else "always"
-            except (OSError, frontmatter.FrontmatterError):
+                state = "scoped" if text is None or "paths" in frontmatter.parse(text)[0] else "always"
+            except frontmatter.FrontmatterError:
                 state = "scoped"
         out.add(u.as_posix(), state, reason="user")
 

@@ -120,15 +120,26 @@ def number_words_to_digits(s: str) -> str:
     return _NUMW.sub(lambda m: _NUMS[m.group().casefold()], s)
 
 
+def is_hidden(ch: str) -> bool:
+    """The characters of spec S6: a control character except tab, line feed and carriage return, a format character (bidirectional overrides,
+    zero-width characters, the byte order mark), a line or paragraph separator, a lone surrogate, and the tag characters U+E0000 to U+E007F."""
+    cat = unicodedata.category(ch)
+    return (cat == "Cc" and ch not in "\t\n\r") or cat in ("Cf", "Zl", "Zp", "Cs") or 0xE0000 <= ord(ch) <= 0xE007F
+
+
 def hidden_unicode(s: str) -> list[tuple[int, str]]:
-    """Offsets and names only, never surrounding text."""
-    out = []
-    for i, ch in enumerate(s):
-        cat, o = unicodedata.category(ch), ord(ch)
-        hidden = (cat == "Cc" and ch not in "\t\n\r") or cat in ("Cf", "Zl", "Zp", "Cs") or 0xE0000 <= o <= 0xE007F
-        if hidden and not (o == 0xFEFF and i == 0):
-            out.append((i, unicodedata.name(ch, "") or f"U+{o:04X}"))
-    return out
+    """Offsets and names only, never surrounding text. A byte order mark at the very start is not reported."""
+    return [(i, unicodedata.name(ch, "") or f"U+{ord(ch):04X}") for i, ch in enumerate(s) if is_hidden(ch) and not (ord(ch) == 0xFEFF and i == 0)]
+
+
+_ASCII_HIDDEN = dict.fromkeys([*range(0, 9), 11, 12, *range(14, 32), 127])
+
+
+def strip_hidden(s: str) -> str:
+    """`s` without any character `is_hidden` names (a byte order mark at the start included)."""
+    if s.isascii():  # the common case, at C speed
+        return s.translate(_ASCII_HIDDEN)
+    return "".join(c for c in s if not is_hidden(c))
 
 
 def est_tokens(s: str) -> int:

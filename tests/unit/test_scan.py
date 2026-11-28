@@ -122,6 +122,29 @@ def test_claude_mode_is_passed_to_the_resolver(tmp_path):
     assert default["AGENTS.md"] == "not-loaded" and both["AGENTS.md"] == "always"  # a CLAUDE.md is present: Claude Code skips AGENTS.md in the default mode
 
 
+def test_a_big_docs_tree_does_not_hide_an_instruction_file(tmp_path):
+    tree = {"AGENTS.md": "- Use `pnpm`.\n", "src/AGENTS.md": "- A rule for src.\n", "CLAUDE.md": "See @docs/d1500.md\n", ".cursor/rules/old.md": "- plain\n"}
+    surfaces = ["claude-code", "codex", "cursor", "copilot-cli", "gemini-cli", "windsurf", "zed"]
+    small = do_scan(build(tmp_path, {**tree, "docs/d1500.md": "Doc 1500.\n"}, name="small"), tmp_path, surfaces=surfaces)
+    big = do_scan(build(tmp_path, {**tree, **{f"docs/d{i}.md": f"Doc {i}.\n" for i in range(2001)}}, name="big"), tmp_path, surfaces=surfaces)
+    # 2 001 documents: one more than the cap, and none of them is an instruction file. src/AGENTS.md is read after them in the walk
+    assert big.activations == small.activations and big.metrics == small.metrics
+    assert "too-many-files" not in [f.code for f in big.findings]
+    claude = {(a.file, a.state, a.via) for a in big.activations["claude-code"]}
+    assert ("src/AGENTS.md", "on-demand", None) in claude  # as the registry says: read when Claude works in src/
+    assert ("docs/d1500.md", "always", "CLAUDE.md") in claude  # an import of a document is served by the disk fallback
+    assert ("src/AGENTS.md", "on-demand") in {(a.file, a.state) for a in big.activations["cursor"]} and (".cursor/rules/old.md", "not-loaded") in {
+        (a.file, a.state) for a in big.activations["cursor"]
+    }  # and a plain .md in a rules folder is still reported by Cursor
+
+
+def test_names_a_tool_is_configured_with_are_found_in_a_big_docs_tree(tmp_path):
+    settings = {".gemini/settings.json": '{"context": {"fileName": ["CONTEXT.md"]}}', "CONTEXT.md": "c\n", "pkg/CONTEXT.md": "n\n"}
+    root = build(tmp_path, {**settings, **{f"docs/d{i}.md": "d\n" for i in range(2001)}})
+    inv = do_scan(root, tmp_path, surfaces=["gemini-cli"])
+    assert {(a.file, a.state) for a in inv.activations["gemini-cli"]} == {("CONTEXT.md", "always"), ("pkg/CONTEXT.md", "on-demand")}
+
+
 def test_the_production_scan_looks_for_a_claude_md_above_the_repo_all_the_way_up(tmp_path):
     root = build(tmp_path, {"AGENTS.md": "a\n"}, name="a/b/repo")
     (tmp_path / "CLAUDE.md").write_text("A parent directory's file.\n", encoding="utf-8")
@@ -253,7 +276,7 @@ def test_text_findings_locate_a_match_in_one_pass_whatever_the_size_of_the_file(
     big = "- A rule.\n" * 30_000 + f"token {secret}\n" + key + "\n"
     found = scan_mod.text_findings("AGENTS.md", big)
     assert [(f.code, f.line) for f in found] == [("secret:github-pat", 30_001), ("secret:private-key-block", 30_002)]  # a spanning match: its first line
-    hostile = "ab" + "​" * 300_000 + "\ncd\n" + "‮\n"  # a hit per character must not cost a scan of the text each
+    hostile = "ab" + "\u200b" * 300_000 + "\ncd\n" + "\u202e\n"  # a hit per character must not cost a scan of the text each
     found = scan_mod.text_findings("AGENTS.md", hostile)
     assert [(f.code, f.line) for f in found] == [("hidden-unicode", 1)]
     assert "300001 hidden character(s) on line(s) 1, 3" in found[0].detail and "ZERO WIDTH SPACE" in found[0].detail
@@ -288,7 +311,7 @@ def test_discovery_findings_are_in_the_inventory_once(tmp_path):
 
 
 def test_every_resolver_gets_its_own_view(tmp_path, monkeypatch):
-    root = build(tmp_path, {"AGENTS.md": "a\n", "bad.md": "x" * (1_048_576 + 1)})  # the view reports `oversized` for bad.md
+    root = build(tmp_path, {"AGENTS.md": "a\n", "CLAUDE.md": "x" * (1_048_576 + 1)})  # the view and discovery both report `oversized` for CLAUDE.md
     seen = []
 
     def resolver(name):
@@ -303,7 +326,7 @@ def test_every_resolver_gets_its_own_view(tmp_path, monkeypatch):
     inv = do_scan(root, tmp_path, surfaces=["codex", "zed"])
     assert len({i for _, i, _ in seen}) == 2  # a view each
     assert seen[1][2] == ["oversized"]  # what the first resolver added did not reach the second
-    assert sorted(keys(inv.findings)) == [("double-load", "codex.md"), ("double-load", "zed.md"), ("oversized", "bad.md")]  # and the base findings are not doubled
+    assert sorted(keys(inv.findings)) == [("double-load", "codex.md"), ("double-load", "zed.md"), ("oversized", "CLAUDE.md")]  # and the base findings are not doubled
 
 
 def test_resolvers_run_twice_do_not_double_a_finding(tmp_path):

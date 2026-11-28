@@ -66,6 +66,7 @@ def _names(view: ProjectView, ctx: ResolveContext) -> list[str]:
 def resolve(view: ProjectView, ctx: ResolveContext) -> list[Activation]:
     out = Collector(NAME)
     names = _names(view, ctx)
+    view.load_named(names)  # names from the settings are not in the registry: the view holds them only when asked
     w = where(view, ctx)
     gem = paths.home_dir(ctx.env) / ".gemini"
     for n in names:  # the global file comes first in the prompt
