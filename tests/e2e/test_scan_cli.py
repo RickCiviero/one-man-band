@@ -198,3 +198,16 @@ def test_usage_errors(capsys):
     assert code == 2 and "usage" in (out + err).lower()
     assert run(capsys, "nope")[0] == 2
     assert run(capsys, "--version")[0] == 0
+
+
+def test_a_block_too_big_for_any_batch_exits_4_naming_the_block(sprawl, capsys, monkeypatch):
+    from onemanband.batch import BlockTooBig
+
+    def too_big(inv, *a, **k):
+        raise BlockTooBig("F1:B1", "AGENTS.md", 1, 2002, 4079, 1000)
+
+    monkeypatch.setattr(cli, "make_batches", too_big)
+    code, out, err = run(capsys, "scan", "--json")
+    doc = json.loads(out)
+    assert code == 4 and doc["exit"] == 4 and "F1:B1" in doc["error"] and "inventory" in doc
+    assert not runs_dir().exists() or not any(runs_dir().iterdir())  # nothing written

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import __version__, paths
-from .batch import make_batches, write_batches
+from .batch import BlockTooBig, make_batches, write_batches
 from .doctor import doctor, render_doctor
 from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
@@ -75,7 +75,12 @@ def _cmd_scan(args) -> int:
         root, surfaces=surfaces, mode=args.mode, keep_scoped=args.keep_scoped, user_level=args.user_level, excludes=args.exclude,
         claude_mode=args.claude_mode, env=os.environ, platform=sys.platform,
     )
-    batches, redacted = make_batches(inv)
+    try:
+        batches, redacted = make_batches(inv)
+    except BlockTooBig as e:  # exit 4 gate naming the block, with the same JSON doc as the other gates
+        doc = {"inventory": inventory_json(inv), "error": str(e), "exit": 4}
+        print(json.dumps(doc, indent=1) if args.json else str(e))
+        return 4
     est = analysis_tokens(inv)
     settings = load_settings(os.environ, sys.platform)
     doc: dict = {"inventory": inventory_json(inv), "analysis_tokens": est, "batches": len(batches), "redacted": dict(redacted)}
