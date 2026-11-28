@@ -120,7 +120,7 @@ def _analyse(text: str, fm: dict) -> tuple[tuple[str, ...], str, bool, str] | No
     else:
         return None
     matched = tuple(n for n in INSTRUCTION_NAMES if any(n in ns for _, ns in named))
-    user = any(any(u in p.lower() for u in _USER_PATHS) for p, _ in named)
+    user = any(u in para.lower() for u in _USER_PATHS)  # only the paragraph that carries the write signal
     return matched, signal, user, para
 
 
@@ -140,9 +140,9 @@ def _read(md: Path, root: Path, max_bytes: int) -> tuple[str, dict] | str:
     return (desc + "\n\n" + body if isinstance(desc, str) else body), fm
 
 
-def _skill_files(root: Path, found: list[Finding], budget: int, max_dirs: int) -> tuple[list[Path], bool]:
+def _skill_files(root: Path, found: list[Finding], budget: int, max_dirs: int) -> tuple[list[Path], str]:
     """The `skills/<name>/SKILL.md` files below `root`, MAX_DEPTH folders deep, no link entered. Stops at `budget` files or `max_dirs` folders;
-    the flag says it stopped short."""
+    the result says which cap stopped it ("" when none). `max_dirs` (10 x max_files) is an implementation bound, not in spec 5.6."""
     out: list[Path] = []
 
     def bad(rel: str, _e: OSError) -> None:
@@ -150,7 +150,7 @@ def _skill_files(root: Path, found: list[Finding], budget: int, max_dirs: int) -
 
     for visited, (rel, dirs, files, links, _others) in enumerate(walk_tree(root, on_error=bad), 1):
         if visited > max_dirs:
-            return out, True
+            return out, "folders"
         parts = rel.split("/") if rel else []
         if len(parts) >= MAX_DEPTH:
             dirs.clear()
@@ -161,9 +161,9 @@ def _skill_files(root: Path, found: list[Finding], budget: int, max_dirs: int) -
         ]
         if "SKILL.md" in files and parts and (parts[-2] if len(parts) > 1 else root.name) == "skills":
             if len(out) >= budget:
-                return out, True
+                return out, "skill files"
             out.append(root / rel / "SKILL.md")
-    return out, False
+    return out, ""
 
 
 def inventory(cwd: Path, *, env, platform: str, max_files: int = 2000, max_bytes: int = 1_048_576) -> tuple[list[SkillCandidate], list[Finding]]:
@@ -191,8 +191,8 @@ def inventory(cwd: Path, *, env, platform: str, max_files: int = 2000, max_bytes
                 found.append(Finding("skill-name-invalid", str(md), None, "warn", "the name does not match the allowed pattern; shown by path only"))
             cands.append(SkillCandidate(0, name, scope, str(md), hit[0], hit[1], hit[2]))
         if short:
-            found.append(Finding("skill-too-many", str(root), None, "warn", f"over {max_files} skill files or too many folders: rest not listed"))
-            break
+            cap = f"{max_files} skill files" if short == "skill files" else f"{10 * max_files} folders"
+            found.append(Finding("skill-too-many", str(root), None, "warn", f"over the cap of {cap}: rest of this root not listed"))
     cands.sort(key=lambda c: (c.root, c.path))
     return [replace(c, n=i) for i, c in enumerate(cands, 1)], found
 

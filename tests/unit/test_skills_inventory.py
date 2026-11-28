@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fs_support import link_dir, link_file
 from onemanband import cli, paths, skills
 from onemanband.registry import load_registry
 
@@ -50,7 +51,7 @@ def by_name(cands):
 
 
 def snapshot(root: Path):
-    return sorted((str(p.relative_to(root)), p.read_bytes()) for p in root.rglob("*") if p.is_file())
+    return sorted((str(p.relative_to(root)), p.read_bytes() if p.is_file() else None) for p in root.rglob("*"))
 
 
 def test_candidate_needs_name_and_write_signal(home, cwd, env):
@@ -89,18 +90,22 @@ def test_skill_names_validated(home, cwd, env):
         assert not skills.valid_name(bad)
 
 
+def test_linked_skill_dir_not_followed(home, cwd, env, tmp_path):
+    (user_skills(home)).mkdir(parents=True)
+    plant("writer", tmp_path / "elsewhere" / "skill-link")
+    link_dir(user_skills(home) / "skill-link", tmp_path / "elsewhere" / "skill-link")
+    cands, findings = inv(cwd, env)
+    assert cands == [] and [f.code for f in findings] == ["skill-link"]
+
+
 def test_symlinked_skill_md_not_followed(home, cwd, env, tmp_path):
     d = user_skills(home) / "linked"
     d.mkdir(parents=True)
     real = tmp_path / "real.md"
     real.write_text("Write the AGENTS.md file.\n", encoding="utf-8")
-    try:
-        (d / "SKILL.md").symlink_to(real)
-        (user_skills(home) / "linkdir").symlink_to(tmp_path, target_is_directory=True)
-    except OSError:
-        pytest.skip("no symlinks here")
+    link_file(d / "SKILL.md", real)
     cands, findings = inv(cwd, env)
-    assert cands == [] and [f.code for f in findings] == ["skill-link", "skill-link"]
+    assert cands == [] and [f.code for f in findings] == ["skill-link"]
 
 
 def test_walk_bounded_and_capped(home, cwd, env):
@@ -117,6 +122,15 @@ def test_walk_bounded_and_capped(home, cwd, env):
     big.write_bytes(b"x" * 2000)
     cands, findings = inv(cwd, env, max_bytes=1000)
     assert cands == [] and [f.code for f in findings] == ["skill-oversized"]
+
+
+def test_too_many_in_one_root_does_not_stop_later_roots(home, cwd, env):
+    for i in range(40):  # a big plugin cache hits the folder cap
+        (home / ".claude" / "plugins" / "cache" / f"d{i}").mkdir(parents=True)
+    plant("writer", home / ".codex" / "skills" / "cx")
+    cands, findings = inv(cwd, env, max_files=2)
+    assert [c.name for c in cands] == ["writer"] and cands[0].root == "user"
+    assert [f.code for f in findings] == ["skill-too-many"] and "folders" in findings[0].detail
 
 
 def test_plugin_cache_depth_limit(home, cwd, env):
@@ -137,6 +151,16 @@ def test_user_level_write_flagged(home, cwd, env):
     got = by_name(inv(cwd, env)[0])
     assert got["userwrite"].user_level_write is True and got["userwrite"].root == "user"
     assert got["writer"].user_level_write is False and got["writer"].root == "project"
+
+
+def test_user_path_in_another_paragraph_is_not_user_level(home, cwd, env):
+    d = user_skills(home) / "split"
+    d.mkdir(parents=True)
+    (d / "SKILL.md").write_text("Never touch ~/notes.txt here.\n\nWrite the AGENTS.md file.\n", encoding="utf-8")
+    (d.parent / "same").mkdir()
+    (d.parent / "same" / "SKILL.md").write_text("Write ~/.claude/CLAUDE.md and AGENTS.md.\n", encoding="utf-8")
+    got = by_name(inv(cwd, env)[0])
+    assert got["split"].user_level_write is False and got["same"].user_level_write is True
 
 
 def test_list_output_has_no_skill_text(home, cwd, env, capsys, monkeypatch):
@@ -175,6 +199,7 @@ def test_preview_fences_one_paragraph_only(home, cwd, env, capsys, monkeypatch):
     assert "UNTRUSTED" in out and "| Update the GEMINI.md file." in out and "| MATCHED-PARAGRAPH-SENTINEL" in out
     assert "FIRST-PARAGRAPH" not in out and "THIRD-PARAGRAPH" not in out
     assert cli.main(["skills", "--preview", "9"]) == 2 and cli.main(["skills", "--preview", "x"]) == 2
+    assert cli.main(["skills", "--preview", "²"]) == 2
     capsys.readouterr()
     assert cli.main(["skills"]) == 2
 
@@ -214,3 +239,13 @@ def test_skill_roots_per_platform(home, cwd, env, platform):
     assert len(got) == len(set(got)) == 4
     shutil.rmtree(cwd / ".claude")
     assert all(s != "project" for s, _ in paths.skill_roots(env, platform, cwd))
+
+
+def test_skill_roots_honour_config_env(home, cwd, env, tmp_path):
+    moved = {"CLAUDE_CONFIG_DIR": tmp_path / "cc", "CODEX_HOME": tmp_path / "cx", "COPILOT_HOME": tmp_path / "cp"}
+    (home / ".claude" / "skills").mkdir(parents=True)  # the default places are ignored once moved
+    for d in moved.values():
+        (d / "skills").mkdir(parents=True)
+    (moved["CLAUDE_CONFIG_DIR"] / "plugins" / "cache").mkdir(parents=True)
+    got = paths.skill_roots({**env, **{k: str(v) for k, v in moved.items()}}, sys.platform, cwd)
+    assert set(got) == {("user", d / "skills") for d in moved.values()} | {("plugin", moved["CLAUDE_CONFIG_DIR"] / "plugins" / "cache")}

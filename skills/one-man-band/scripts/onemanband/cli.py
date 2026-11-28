@@ -174,7 +174,7 @@ def _skill_inventory() -> tuple[list[skills.SkillCandidate], list]:
 def _cmd_skills(args) -> int:
     if args.preview is not None:
         cands, _ = _skill_inventory()
-        c = cands[int(args.preview) - 1] if args.preview.isdigit() and 0 < int(args.preview) <= len(cands) else None
+        c = cands[int(args.preview) - 1] if args.preview.isdecimal() and 0 < int(args.preview) <= len(cands) else None
         para = skills.preview_paragraph(c) if c else None
         if para is None:
             print("No such skill. Run `skills --list` first, then give a number from the list.")

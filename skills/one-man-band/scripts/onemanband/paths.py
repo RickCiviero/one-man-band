@@ -85,10 +85,14 @@ def tool_user_files(env: Mapping[str, str], platform: str) -> dict[str, list[Pat
 def skill_roots(env: Mapping[str, str], platform: str, cwd: Path) -> list[tuple[str, Path]]:
     """The folders that hold installed skills, from the registry's `skills` entries, as (`user` | `project` | `plugin`, dir). Existing ones only."""
     home, out, seen = _home(env), [], set()
+    moved = {".claude": env.get("CLAUDE_CONFIG_DIR"), ".codex": env.get("CODEX_HOME"), ".copilot": env.get("COPILOT_HOME")}  # as tool_user_files
     fold = os.path.normcase if platform.startswith("win") or platform == "darwin" else str
     for sid in shipped().ids():
         for e in shipped().surface(sid).get("skills", []):
             p = home / e["path"][2:] if e["path"].startswith("~/") else Path(cwd) / e["path"]
+            top, _, rest = e["path"][2:].partition("/")
+            if e["path"].startswith("~/") and moved.get(top):
+                p = Path(moved[top]) / rest
             if p.is_dir() and (key := fold(os.path.abspath(p))) not in seen:
                 seen.add(key)
                 out.append((e["scope"], p))
