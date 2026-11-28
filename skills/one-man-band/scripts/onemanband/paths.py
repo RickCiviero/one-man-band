@@ -1,7 +1,10 @@
 """Per-OS locations for One Man Band's own files and for the harnesses it reads. Pure: takes env + platform."""
 
+import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+
+from .registry import shipped
 
 
 def _home(env: Mapping[str, str]) -> Path:
@@ -77,3 +80,16 @@ def tool_user_files(env: Mapping[str, str], platform: str) -> dict[str, list[Pat
     }
     out = {k: list(dict.fromkeys(f for f in v if f.is_file())) for k, v in found.items()}
     return {k: v for k, v in out.items() if v}
+
+
+def skill_roots(env: Mapping[str, str], platform: str, cwd: Path) -> list[tuple[str, Path]]:
+    """The folders that hold installed skills, from the registry's `skills` entries, as (`user` | `project` | `plugin`, dir). Existing ones only."""
+    home, out, seen = _home(env), [], set()
+    fold = os.path.normcase if platform.startswith("win") or platform == "darwin" else str
+    for sid in shipped().ids():
+        for e in shipped().surface(sid).get("skills", []):
+            p = home / e["path"][2:] if e["path"].startswith("~/") else Path(cwd) / e["path"]
+            if p.is_dir() and (key := fold(os.path.abspath(p))) not in seen:
+                seen.add(key)
+                out.append((e["scope"], p))
+    return out

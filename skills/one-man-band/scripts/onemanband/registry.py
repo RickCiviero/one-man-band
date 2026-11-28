@@ -23,8 +23,10 @@ ACTIVATIONS = ("always", "scoped", "on-demand", "manual")
 IMPORTS = ("at-path", "at-label", "none")
 PRECEDENCE = ("later-wins", "earlier-wins", "none", "undefined")
 _TOP = {"schema", "as_of", "surfaces"}
-_SURFACE = {"tier", "tool", "project", "user", "managed", "limits", "dedupe_identical", "precedence", "verified", "sources", "notes"}
+_SURFACE = {"tier", "tool", "project", "user", "managed", "limits", "dedupe_identical", "precedence", "verified", "sources", "notes", "skills"}
 _ENTRY = {"pattern", "kind", "walk", "activation", "frontmatter", "imports"}
+_SKILL = {"scope", "path", "verified"}
+SKILL_SCOPES = ("user", "project", "plugin")
 _LIMITS = {"max_chain_bytes", "max_file_bytes", "import_depth"}
 
 
@@ -63,6 +65,26 @@ def _entries(lst: object, where: str) -> None:
             raise ValueError(f"{w}.frontmatter: expected a list of strings")
 
 
+def _skills(lst: object, where: str) -> None:
+    """The folders that hold `skills/*/SKILL.md` files: `~/` is the home folder, else relative to the project; never absolute or `..`."""
+    if not isinstance(lst, list):
+        raise ValueError(f"{where}: expected a list")
+    seen: set[tuple[str, str]] = set()
+    for i, e in enumerate(lst):
+        w = f"{where}[{i}]"
+        _check_keys(e, _SKILL, w, _SKILL)
+        _enum(e["scope"], SKILL_SCOPES, w + ".scope")
+        path = e["path"]
+        if not (isinstance(path, str) and path and isinstance(e["verified"], bool)):
+            raise ValueError(f"{w}: bad path or verified")
+        rel = path[2:] if path.startswith("~/") else path
+        if not rel or rel.startswith("/") or "\\" in path or ":" in path or ".." in rel.split("/"):
+            raise ValueError(f"{w}: path must be relative to the project or to ~/")
+        if (e["scope"], path) in seen:
+            raise ValueError(f"{w}: duplicate path {path!r}")
+        seen.add((e["scope"], path))
+
+
 def _validate(data: object) -> None:
     _check_keys(data, _TOP, "registry", _TOP)
     assert isinstance(data, dict)
@@ -88,6 +110,7 @@ def _validate(data: object) -> None:
             raise ValueError(f"{w}: bad tool or verified")
         for part in ("project", "user", "managed"):
             _entries(s.get(part, []), f"{w}.{part}")
+        _skills(s.get("skills", []), f"{w}.skills")
         lim = _check_keys(s.get("limits", {}), _LIMITS, w + ".limits")
         if not all(v is None or (isinstance(v, int) and not isinstance(v, bool) and v >= 0) for v in lim.values()):
             raise ValueError(f"{w}.limits: values must be null or non-negative integers")

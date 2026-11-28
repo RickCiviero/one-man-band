@@ -135,6 +135,23 @@
     "Never reads AGENTS.local.md, AGENTS.override.md or .agents/. Block-level HTML comments are stripped. Imports: four hops; external imports need approval.",
     "claudeMdExcludes in .claude/settings.json and .claude/settings.local.json; the managed CLAUDE.md cannot be excluded.",
     "Built from the spec 6.1 (checked 2026-11-25); the docs were not re-checked by the builder."
+   ],
+   "skills": [
+    {
+     "scope": "user",
+     "path": "~/.claude/skills",
+     "verified": false
+    },
+    {
+     "scope": "project",
+     "path": ".claude/skills",
+     "verified": false
+    },
+    {
+     "scope": "plugin",
+     "path": "~/.claude/plugins/cache",
+     "verified": false
+    }
    ]
   },
   "codex": {
@@ -191,6 +208,18 @@
    "notes": [
     "Per directory from the git root to the working directory: override, else AGENTS.md, else project_doc_fallback_filenames; one file per directory.",
     "Nothing below the working directory. No import syntax. Stops at project_doc_max_bytes (32 KiB); the resolver shadows the crossing file (builder call, pending the probe)."
+   ],
+   "skills": [
+    {
+     "scope": "user",
+     "path": "~/.codex/skills",
+     "verified": false
+    },
+    {
+     "scope": "project",
+     "path": ".agents/skills",
+     "verified": false
+    }
    ]
   },
   "copilot-vscode": {
@@ -272,6 +301,18 @@
     "applyTo is a comma-separated glob list with no default: a file without it is not applied automatically (resolver: manual).",
     "The deprecated Local harness (removal planned for February 2027) also reads CLAUDE.md, .claude/rules and CLAUDE.local.md. Not modelled here: select claude-code as well.",
     "Mirror: https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-instructions-support.md is the source markdown of the GitHub Copilot custom-instructions support matrix page on docs.github.com. It was read on 2026-11-25 because docs.github.com did not resolve from the build machine; it is a mirror, not the published page."
+   ],
+   "skills": [
+    {
+     "scope": "user",
+     "path": "~/.copilot/skills",
+     "verified": false
+    },
+    {
+     "scope": "project",
+     "path": ".github/skills",
+     "verified": false
+    }
    ]
   },
   "copilot-cli": {
@@ -559,6 +600,18 @@
     "Docs re-read 2026-11-25: .mdc modes by alwaysApply, globs (comma-separated), description, else manual; nested AGENTS.md, the more specific wins; Team, Project, User with earlier winning.",
     "The docs mention neither CLAUDE.md nor .cursorrules: both resolve as always with reason unverified. An empty `globs:` line is read as no globs.",
     "A .cursor/rules directory below the root is on-demand at most: a nested rule with alwaysApply is not treated as always (unverified, until the probe)."
+   ],
+   "skills": [
+    {
+     "scope": "user",
+     "path": "~/.cursor/skills",
+     "verified": false
+    },
+    {
+     "scope": "project",
+     "path": ".cursor/skills",
+     "verified": false
+    }
    ]
   },
   "gemini-cli": {
@@ -613,6 +666,18 @@
     "@file imports take relative and absolute paths; the resolver follows relative ones inside the project only.",
     "A context.fileName that does not end in .md or .mdc can never match view.files (only those extensions are scanned), so its project copy is never reported as loaded.",
     "A repeated load (an import plus a native load) is flagged double-load and counts as a duplicate until a probe shows the tool de-duplicates it."
+   ],
+   "skills": [
+    {
+     "scope": "user",
+     "path": "~/.gemini/skills",
+     "verified": false
+    },
+    {
+     "scope": "project",
+     "path": ".gemini/skills",
+     "verified": false
+    }
    ]
   },
   "antigravity": {
@@ -718,6 +783,13 @@
     "Relative includes resolve from the rule file's directory; ~/ expands (not followed by the resolver); @filename is not inlined; frontmatter of an included file is stripped.",
     ".agents/rules is flat: nested files are ignored unless registered in .agents/rules.json (not modelled). AGENTS.md and GEMINI.md in the same directory are both read (unverified).",
     "A repeated load (an import plus a native load) is flagged double-load and counts as a duplicate until a probe shows the tool de-duplicates it."
+   ],
+   "skills": [
+    {
+     "scope": "project",
+     "path": ".agents/skills",
+     "verified": false
+    }
    ]
   },
   "windsurf": {

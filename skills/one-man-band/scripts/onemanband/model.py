@@ -22,7 +22,9 @@ FINDING_CODES = frozenset(
     # in use since Tasks 6 to 8, and in neither of the two lines above
     "html-comment-stripped settings-json-invalid frontmatter-scope-unusable codex-fallback-invalid too-many-files "
     # new in Task 9: a file in a rules folder that the scan does not read, for example a Cline `.txt` rule
-    "unscanned-name".split()
+    "unscanned-name "
+    # Task 9b: the installed-skill inventory
+    "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many".split()
 )
 # `stale-path` and `stale-script` are declared for Task 10 (evidence.stale_refs); nothing reports them yet.
 
