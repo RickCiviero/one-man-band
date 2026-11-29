@@ -136,3 +136,11 @@ def test_p8_empty_custom_answer_rejected():
     for text in ("", None):
         e = fails(d, "P8", ids=(*BASE, "R6"), plan=plan, decisions={"C1": dec("custom", text)})
         assert e.pointer == "/decisions/C1"
+
+
+def test_import_token_in_an_item_is_rejected():
+    ok = draft(sections=[{"name": "commands", "items": [item(1, "R1", text="Always run `pnpm test` before pushing. See the readme."), item(2, "R2")]}])
+    check_ok(ok)  # a plain mention is fine
+    bad = draft(sections=[{"name": "commands", "items": [item(1, "R1", text="Always run `pnpm test` before pushing. See @README.md."), item(2, "R2")]}])
+    e = fails(bad, plan=PRIVATE)
+    assert e.pointer == "/items/I1" and e.gate == "P4"

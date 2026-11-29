@@ -169,6 +169,15 @@ def assert_verify_ok(omb: Omb) -> None:
             assert line.startswith("OK"), line
 
 
+def test_sprawl_default_glue_loads_agents_md_once(project, tmp_path):
+    omb = project("sprawl")  # no --gemini-glue: the repo's own settings already list AGENTS.md
+    rid, code = Flow(omb).through_render()
+    omb.ok("apply", rid, "--code", code)
+    out = omb.ok("verify")
+    assert not re.search(r"^FAIL", out, re.M), out
+    assert any(ln.startswith("OK") and "gemini-cli" in ln for ln in out.splitlines()), out
+
+
 @pytest.mark.parametrize("name", FIXTURES)
 def test_full_flow_per_fixture(name, project, tmp_path):
     omb = project(name)

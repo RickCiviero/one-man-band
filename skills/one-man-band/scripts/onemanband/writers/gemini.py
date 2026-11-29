@@ -19,6 +19,16 @@ def _gemini_md(rel: str) -> bool:
     return posixpath.basename(rel) == "GEMINI.md"
 
 
+def _lists_agents(inv: Inventory) -> bool:
+    """True when a strict-JSON settings file already lists AGENTS.md in context.fileName."""
+    try:
+        got = read_instruction(inv.root / SETTINGS, root=inv.root)
+        names = json.loads(got[0])["context"]["fileName"] if got else []
+    except (OSError, UnsafePathError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+    return "AGENTS.md" in (names if isinstance(names, list) else [names])
+
+
 def _settings(inv: Inventory) -> list[FileChange]:
     p = inv.root / SETTINGS
     why = "points Gemini CLI at AGENTS.md"
@@ -48,6 +58,8 @@ def write(draft: Draft, inv: Inventory, opts: GlueOptions, text: str) -> list[Fi
     why = "folded into AGENTS.md"
     if opts.gemini_glue == "settings":
         return moves(inv, opts, lambda f: _gemini_md(f.path), why) + moved_links(inv, _gemini_md, why) + _settings(inv)
+    if _lists_agents(inv):  # the settings already load AGENTS.md: a pointer would load it twice, so GEMINI.md is folded like any other
+        return moves(inv, opts, lambda f: _gemini_md(f.path), why) + moved_links(inv, _gemini_md, why)
     out = put(inv, "GEMINI.md", SHIM, "a pointer to AGENTS.md for Gemini CLI")
     out += moves(inv, opts, lambda f: _gemini_md(f.path), why, skip="GEMINI.md")
     return out + moved_links(inv, lambda p: _gemini_md(p) and p != "GEMINI.md", why)

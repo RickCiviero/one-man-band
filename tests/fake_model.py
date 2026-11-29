@@ -49,7 +49,7 @@ KEYS = (
 
 def _clean(s: str) -> str:
     """A statement the schema accepts: one line, no marker that could open a fence or a comment, balanced backticks, no leading #."""
-    s = _IMPORT.sub(lambda m: m.group()[1:], _BULLET.sub("", s))  # "See @README.md" becomes a mention: carrying the import would add a file to every session
+    s = _IMPORT.sub(lambda m: m.group()[1:], _BULLET.sub("", s))  # the draft gate rejects `@path` (test_gates); this model writes the name without the @
     s = s.replace("<<<", "").replace("<!--", "").replace("-->", "").strip()
     if s.count("`") % 2:
         s = s.replace("`", "")

@@ -15,6 +15,7 @@ from . import analyze, literals, markdown, paths, registry, textutil
 from .analyze import Analysis
 from .batch import model_text
 from .evidence import Evidence
+from .imports import _AT
 from .model import Disposition, Draft, Item, Plan, Rule, ScopedGroup, Verbatim
 from .safe_io import read_text
 from .scope import Scope
@@ -552,6 +553,8 @@ def validate_draft(
         ptr = f"/items/{it.id}"
         mine = [by_id[i] for i in it.rules]
         carried = [r for r in mine if disp[r.id].kind in _CARRIED]
+        if _AT.search(it.text):  # an `@path` in an item would become an always-loaded import
+            raise _fail(ptr, "an item holds an `@path` import token; write the file name without the @", "P4")
         quotes = [r.quote for r in mine] + texts
         if any(not any(literals.contains(q, lit) for q in quotes) for lit in literals.extract(it.text)):  # P4
             raise _fail(ptr, "a literal of the item is in none of its quotes or the owner's answers", "P4")
