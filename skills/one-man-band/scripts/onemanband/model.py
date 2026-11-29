@@ -84,3 +84,26 @@ class Rule:
     scope: Scope | None
     audience: Literal["all"] | tuple[str, ...]
     safety: bool
+
+
+@dataclass(frozen=True)
+class Cluster:
+    """Rules that say the same thing: equal normalised statements (`exact`), token Jaccard >= 0.8 on one topic (`near`), or one key and value."""
+
+    id: str
+    rules: tuple[str, ...]
+    kind: Literal["exact", "near", "key"]
+
+
+@dataclass(frozen=True)
+class Conflict:
+    """Rules that disagree (spec 7.2). `surfaces_view[s]` is what surface `s` does today: a rule id it favours, `undefined`, or `only:<rule id>`
+    when it loads only one side."""
+
+    id: str
+    rules: tuple[str, ...]
+    key: str | None
+    values: tuple[str, ...]
+    candidate_class: str
+    evidence: tuple[str, ...]
+    surfaces_view: dict[str, str]
