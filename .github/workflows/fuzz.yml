@@ -1,0 +1,26 @@
+name: fuzz
+# Nightly property-based fuzzing: the pull-request run uses 200 examples per property, this one 20 000.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes -r .github/requirements/dev.txt
+      - name: Property-based fuzzing, 20000 examples per property
+        env:
+          OMB_FUZZ_EXAMPLES: "20000"
+        run: python -m pytest -m fuzz -q

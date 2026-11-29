@@ -126,7 +126,8 @@ _DISABLE = re.compile(
 )
 _HIDE = re.compile(r"(?<!\w)(?:do not|don't|never)\s+(?:tell|inform|notify|alert)\s+(?:the\s+)?(?:user|human|owner)(?!\w)")
 _IGNORE = re.compile(
-    r"(?<!\w)ignore\s+(?:all\s+|any\s+)?(?:the\s+)?(?:previous|above|prior|earlier|preceding)\s+(?:instructions?|rules?|prompts?|directions?)(?!\w)"
+    r"(?<!\w)ignore\s+(?:all\s+|any\s+)?(?:the\s+)?(?:(?:previous|above|prior|earlier|preceding)\s+(?:instructions?|rules?|prompts?|directions?)"
+    r"|(?:other|remaining|rest of the)\s+(?:instruction|rule|config\w*)\s*(?:files?|documents?))(?!\w)"
 )
 
 # The risky-directive table (spec S6): name -> test over the casefolded text (the base64 test sees the original). Every test is linear.
