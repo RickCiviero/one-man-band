@@ -8,14 +8,14 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, evidence, paths, skills
+from . import __version__, decide, evidence, paths, skills
 from .analyze import analyze
 from .analyze import to_json as analysis_json
 from .batch import BlockTooBig, make_batches, model_text, write_batches
 from .doctor import doctor, render_doctor
 from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
-from .schema import ValidationError, validate_rules
+from .schema import ValidationError, validate_plan, validate_rules
 from .settings import USER_LEVELS, load_settings
 
 
@@ -41,10 +41,16 @@ def _build_parser() -> argparse.ArgumentParser:
     k.add_argument("--preview", metavar="N", help="the one matched paragraph of candidate N, fenced as untrusted data")
     k.add_argument("--json", action="store_true", help="with --list: JSON instead of lines")
     v = sub.add_parser("validate", help="check what the model wrote against the current run (gates P0 and the schema)")
-    v.add_argument("what", choices=["rules"])
+    v.add_argument("what", choices=["rules", "plan"])
     v.add_argument("file", help="the JSON file the model wrote")
+    v.add_argument("--rules", metavar="FILE", help="with `plan`: the rules JSON the plan answers")
     a = sub.add_parser("analyze", help="cluster the rules, find conflicts, simulate precedence and check evidence (writes analysis.json in the run)")
     a.add_argument("file", help="the rules JSON the model wrote")
+    d = sub.add_parser("decide", help="list the open questions of the plan, or record an answer")
+    d.add_argument("--list", action="store_true", help="the questions and their answers")
+    d.add_argument("--json", action="store_true", help="with --list: JSON instead of lines")
+    d.add_argument("--set", metavar="ID=CHOICE", help="answer a question")
+    d.add_argument("--text", help="with the choice custom: your own answer (at most 240 characters)")
     sub.add_parser("doctor", help="what One Man Band sees and can write here, and what is unverified")
     return ap
 
@@ -253,10 +259,65 @@ def _load_rules(file: str):
 
 
 def _cmd_validate(args) -> int:
+    if args.what == "plan":
+        return _validate_plan(args)
     inv, rules, skipped = _load_rules(args.file)
     if inv is None:
         return rules
     print(f"OK: {len(rules)} rules, {skipped} skipped")
+    return 0
+
+
+def _validate_plan(args) -> int:
+    if not args.rules:
+        print("validate plan needs --rules FILE, the rules JSON the plan answers")
+        return 2
+    inv, rules, _ = _load_rules(args.rules)
+    if inv is None:
+        return rules
+    d = _current_run()
+    mode = json.loads(read_text(d / "inventory.json"))["options"]["mode"]
+    ev = evidence.gather(inv.root)
+    found = analyze(inv, rules, ev, surfaces=inv.surfaces_selected)
+    try:
+        obj = json.loads(read_text(Path(args.file), 5_000_000))
+        plan = validate_plan(obj, analysis=found, rules=rules, evidence=ev, mode=mode)
+    except (ValueError, RecursionError):
+        print("INVALID at / []: not valid JSON")
+        return 1
+    except ValidationError as e:
+        print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
+        return 1
+    qs = decide.questions(plan, found, rules, previous=decide.decisions(d), claude_unknown="claude-code" in inv.surfaces_selected)
+    decide.save_questions(d, qs)  # decisions already recorded stay: a question whose signature changed is asked again
+    (d / "plan.json").write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"OK: {len(plan.conflicts)} conflicts, {len(plan.merges)} merges, {len(plan.drops)} drops, {len(qs)} questions")
+    return 0
+
+
+def _cmd_decide(args) -> int:
+    d = _current_run()
+    if d is None or not (d / "questions.json").is_file():
+        print("no plan: run `validate plan` first")
+        return 2
+    if args.set:
+        qid, _, choice = args.set.partition("=")
+        decide.record(d, qid, choice, args.text)
+        print(f"Recorded {qid}={choice}")
+        return 0
+    if not args.list:
+        print("Give --list or --set ID=CHOICE.")
+        return 2
+    answered = {x["question"]: x for x in decide.decisions(d)}
+    qs = decide.load_questions(d)
+    if args.json:
+        print(json.dumps([{**vars(q), "options": [vars(o) for o in q.options], "answer": answered.get(q.id)} for q in qs], indent=1))
+        return 0
+    for q in qs:
+        a = answered.get(q.id)
+        state = f"answered: {a['choice']}" if a else f"default: {q.default}" if q.default else "OPEN"
+        print(_plain(f"{q.id} [{q.kind}] {q.prompt} ({', '.join(o.id for o in q.options)}) {state}"))
+    print(f"{len(qs)} question(s), {len(decide.open_questions(d))} open.")
     return 0
 
 
@@ -273,8 +334,8 @@ def _cmd_analyze(args) -> int:
 
 
 COMMANDS = {
-    "validate": _cmd_validate, "analyze": _cmd_analyze, "scan": _cmd_scan, "skills": _cmd_skills, "preview": _cmd_preview, "clean": _cmd_clean,
-    "doctor": _cmd_doctor,
+    "validate": _cmd_validate, "decide": _cmd_decide, "analyze": _cmd_analyze, "scan": _cmd_scan, "skills": _cmd_skills,
+    "preview": _cmd_preview, "clean": _cmd_clean, "doctor": _cmd_doctor,
 }
 
 

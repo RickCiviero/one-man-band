@@ -86,6 +86,17 @@ class Rule:
     safety: bool
 
 
+@dataclass
+class Plan:
+    """The validated plan (spec 7.2). Each entry is the plain dict the model wrote, checked by `schema.validate_plan`."""
+
+    merges: list[dict]
+    conflicts: list[dict]
+    drops: list[dict]
+    private: list[dict]
+    verbatim: list[dict]
+
+
 @dataclass(frozen=True)
 class Cluster:
     """Rules that say the same thing: equal normalised statements (`exact`), token Jaccard >= 0.8 on one topic (`near`), or one key and value."""

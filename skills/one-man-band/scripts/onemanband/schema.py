@@ -8,8 +8,10 @@ from dataclasses import replace
 from typing import get_args
 
 from . import literals, markdown, registry, textutil
+from .analyze import Analysis
 from .batch import model_text
-from .model import Rule
+from .evidence import Evidence
+from .model import Plan, Rule
 from .scope import Scope
 
 Topics = dict  # the parsed topics.json (evidence.topics())
@@ -208,3 +210,139 @@ def validate_rules(obj: object, *, inv, topics: Topics) -> tuple[list[Rule], dic
         else:
             raise _fail("/rules", f"block {bid} is neither cited nor skipped", "P0")
     return rules, skipped
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ plan
+
+CLASSES = ("scope", "audience", "nested", "evidence", "divergent", "genuine")  # least to most strict
+DROP_REASONS = frozenset({"stale", "enforced", "inventory", "tool-not-selected"})
+LOSSLESS_DROPS = frozenset({"stale", "tool-not-selected"})
+MAX_QUESTION = 160
+_CUES = (
+    "instead of", "replaced", "replaces", "replacing", "migrated from", "moved from", "switched from", "no longer",
+    "invece di", "sostituito", "sostituisce", "en lugar de", "reemplaza", "au lieu de", "remplace", "statt", "ersetzt",
+)  # shortcut: a fixed list in the five supported languages (spec 5.4); the model proposes, the cue only has to be there
+_CUE = re.compile(r"(?<!\w)(?:" + "|".join(sorted(map(re.escape, _CUES), key=len, reverse=True)) + r")(?!\w)")
+_BLOCK = re.compile(r"F[1-9]\d{0,5}:B[1-9]\d{0,6}")
+
+
+def _list(v: object, ptr: str) -> list:
+    if not isinstance(v, list) or len(v) > MAX_RULES:
+        raise _fail(ptr, "must be a list of a sane size")
+    return v
+
+
+def _ids(v: object, ptr: str, known: set[str], what: str, *, low: int = 0, high: int = 50) -> list[str]:
+    if not isinstance(v, list) or not low <= len(v) <= high or not all(isinstance(x, str) and x in known for x in v) or len(set(v)) != len(v):
+        raise _fail(ptr, f"{what} must be a list of {low} to {high} distinct known ids")
+    return v
+
+
+def _loose(d: object, need: set[str], maybe: set[str], ptr: str) -> dict:
+    if not isinstance(d, dict) or not need <= set(d) <= need | maybe:
+        raise _fail(ptr, "wrong set of fields")
+    return d
+
+
+def _conflict_entry(i: int, d: object, c, by_id: dict[str, Rule], eids: dict[str, Evidence]) -> dict:
+    ptr = f"/conflicts/{i}"
+    d = _loose(d, {"id", "class", "winner", "losers", "evidence"}, {"question", "options"}, ptr)
+    cls, cand = d["class"], c.candidate_class
+    if not isinstance(cls, str) or cls not in (*CLASSES, "superseded"):
+        raise _fail(f"{ptr}/class", "unknown class")
+    # superseded is a proposal the cue backs up, so it is open to every candidate that is a real conflict
+    if (cand in ("scope", "audience")) if cls == "superseded" else (CLASSES.index(cls) < CLASSES.index(cand)):
+        raise _fail(f"{ptr}/class", "a class may only become stricter than the candidate class")
+    members = set(c.rules)
+    win = d["winner"]
+    if not isinstance(win, str) or win not in members:
+        raise _fail(f"{ptr}/winner", "the winner must be a rule of the conflict")
+    losers = _ids(d["losers"], f"{ptr}/losers", members - {win}, "losers", low=1)
+    if set(losers) | {win} != members:
+        raise _fail(f"{ptr}/losers", "the winner and the losers must be all the rules of the conflict")
+    ev = _ids(d["evidence"], f"{ptr}/evidence", set(eids), "evidence", high=20)
+    if any(by_id[win].keys.get(eids[e].key) != eids[e].value for e in ev):
+        raise _fail(f"{ptr}/evidence", "evidence must match a key of the winner")
+    if cls == "evidence" and not ev:
+        raise _fail(f"{ptr}/evidence", "an evidence class needs evidence")
+    if cls == "superseded":
+        quote = textutil.normalize(by_id[win].quote)
+        vals = {textutil.normalize(by_id[x].keys[c.key]) for x in losers if c.key and c.key in by_id[x].keys}
+        if not _CUE.search(quote) or not any(v and re.search(rf"(?<!\w){re.escape(v)}(?!\w)", quote) for v in vals):
+            raise _fail(f"{ptr}/class", "superseded needs a supersession cue and the loser's value in the winner's quote")
+    if cls in ("divergent", "genuine") or d.get("question") is not None or d.get("options") is not None:
+        q, opts = d.get("question"), d.get("options")
+        try:
+            if not isinstance(q, str) or not q.strip():
+                raise ValidationError("a question is needed")
+            screen_free_text(q, max_len=MAX_QUESTION)
+        except ValidationError as e:
+            raise _fail(f"{ptr}/question", str(e)) from None
+        if not isinstance(opts, list) or not 2 <= len(opts) <= 4 or len(set(map(str, opts))) != len(opts):
+            raise _fail(f"{ptr}/options", "options must be 2 to 4 distinct entries")
+        if not all(isinstance(o, str) and (o == "custom" or o in members) for o in opts):
+            raise _fail(f"{ptr}/options", 'an option must be a rule of the conflict or "custom"')
+    return d
+
+
+def validate_plan(obj: object, *, analysis: Analysis, rules: list[Rule], evidence: list[Evidence], mode: str) -> Plan:
+    """The plan, checked against the analysis it answers (spec 7.2). Raises ValidationError."""
+    d = _exact(obj, {"version", "merges", "conflicts", "drops", "private", "verbatim"}, "")
+    if d["version"] != 1 or isinstance(d["version"], bool):
+        raise _fail("/version", "unknown version")
+    if mode not in ("lossless", "lean"):
+        raise _fail("", "unknown mode")
+    by_id = {r.id: r for r in rules}
+    eids = {e.id: e for e in evidence}
+
+    cons = {c.id: c for c in analysis.conflicts}
+    entries = _list(d["conflicts"], "/conflicts")
+    if sorted(e["id"] if isinstance(e, dict) and isinstance(e.get("id"), str) else "" for e in entries) != sorted(cons):
+        raise _fail("/conflicts", "the plan must answer every conflict of the analysis exactly once")
+    conflicts = [_conflict_entry(i, e, cons[e["id"]], by_id, eids) for i, e in enumerate(entries)]
+
+    merges, seen = [], set()
+    clusters = [set(c.rules) for c in analysis.clusters]
+    for i, m in enumerate(_list(d["merges"], "/merges")):
+        m = _exact(m, {"id", "rules"}, f"/merges/{i}")
+        if not isinstance(m["id"], str) or not re.fullmatch(r"M[1-9]\d{0,4}", m["id"]) or m["id"] in seen:
+            raise _fail(f"/merges/{i}/id", "id must look like M1 and be unique")
+        seen.add(m["id"])
+        ids = _ids(m["rules"], f"/merges/{i}/rules", set(by_id), "rules", low=2)
+        if not any(set(ids) <= c for c in clusters):
+            raise _fail(f"/merges/{i}/rules", "a merge must stay within one cluster")
+        merges.append(m)
+
+    drops, dropped = [], set()
+    for i, x in enumerate(_list(d["drops"], "/drops")):
+        ptr = f"/drops/{i}"
+        x = _exact(x, {"rule", "reason", "evidence"}, ptr)
+        rid, why = x["rule"], x["reason"]
+        if not isinstance(rid, str) or rid not in by_id or rid in dropped:
+            raise _fail(f"{ptr}/rule", "an unknown or repeated rule")
+        dropped.add(rid)
+        if not isinstance(why, str) or why not in DROP_REASONS or (mode == "lossless" and why not in LOSSLESS_DROPS):
+            raise _fail(f"{ptr}/reason", "this reason is not allowed in this mode")
+        ev = _ids(x["evidence"], f"{ptr}/evidence", set(eids), "evidence", high=20)
+        proof = {"stale": rid in analysis.stale, "enforced": rid in analysis.enforced_by, "inventory": True,
+                 "tool-not-selected": by_id[rid].audience != "all"}[why]
+        if not proof or (why == "enforced" and not set(ev) <= set(analysis.enforced_by[rid])):
+            raise _fail(ptr, "the analysis does not support this drop")
+        drops.append(x)
+
+    private = []
+    for i, x in enumerate(_list(d["private"], "/private")):
+        x = _exact(x, {"rule", "surface"}, f"/private/{i}")
+        r = by_id.get(x["rule"]) if isinstance(x["rule"], str) else None
+        if r is None or r.audience == "all" or x["surface"] not in r.audience:
+            raise _fail(f"/private/{i}", "a private rule needs a tool audience that names the surface")
+        private.append(x)
+
+    cited = {b for r in rules for b in r.blocks}
+    verbatim = []
+    for i, x in enumerate(_list(d["verbatim"], "/verbatim")):
+        x = _exact(x, {"block"}, f"/verbatim/{i}")
+        if not isinstance(x["block"], str) or not _BLOCK.fullmatch(x["block"]) or x["block"] not in cited:
+            raise _fail(f"/verbatim/{i}/block", "a block that no rule cites")
+        verbatim.append(x)
+    return Plan(merges, conflicts, drops, private, verbatim)
