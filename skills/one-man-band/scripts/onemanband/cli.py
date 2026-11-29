@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, decide, evidence, paths, registry, route, skillpass, skills
+from . import __version__, decide, evidence, paths, probe, registry, route, skillpass, skills
 from . import lock as lockmod
 from .analyze import analyze
 from .analyze import to_json as analysis_json
@@ -74,6 +74,24 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("verify", help="after an apply: does every selected surface load the canonical content once? (read-only)")
     ck = sub.add_parser("check", help="drift lint against the lock for CI and pre-commit (no model; exit 6 on a failure)")
     ck.add_argument("--fix-mirrors", action="store_true", help="rewrite a mirror that differs from AGENTS.md (the exit is still 6)")
+    pr = sub.add_parser("probe", help="canary probe for acceptance (make, record, predict) and the advisory equivalence probe (questions, grade)")
+    ps = pr.add_subparsers(dest="probe_cmd", required=True)
+    pm = ps.add_parser("make", help="write the canary repository into a new or empty folder, and print the question and the steps")
+    pm.add_argument("dir")
+    pm.add_argument("--surfaces", default="", help="a,b: only the canaries those tools read (default: all)")
+    prc = ps.add_parser("record", help="store what a tool listed for one case in tests/fixtures/probes (tokens only)")
+    prc.add_argument("--surface", required=True)
+    prc.add_argument("--tool-version", required=True)
+    prc.add_argument("--case", required=True)
+    prc.add_argument("--seen", nargs="*", default=[], metavar="TOKEN")
+    prc.add_argument("--notes")
+    pp = ps.add_parser("predict", help="the tokens the resolver expects per case")
+    pp.add_argument("--surface", required=True)
+    pq = ps.add_parser("questions", help="one question per keyed rule and scope of a run")
+    pq.add_argument("run")
+    pg = ps.add_parser("grade", help="mark an answers file against the keys: exact match on normalised values (advisory)")
+    pg.add_argument("run")
+    pg.add_argument("answers")
     rp = sub.add_parser("report", help="the run report (no instruction text)")
     rp.add_argument("run_id", nargs="?")
     return ap
@@ -548,7 +566,28 @@ def _cmd_check(args) -> int:
     return 6 if any(p.severity == "fail" for p in problems) else 0
 
 
+def _cmd_probe(args) -> int:
+    sub = args.probe_cmd
+    if sub == "make":
+        root = probe.make(args.dir, [x.strip() for x in args.surfaces.split(",") if x.strip()] or None)
+        print(f"Probe repository: {root}\nQuestion: {probe.QUESTION}")
+        print("\n".join(probe.steps()))
+        print("Then: probe record --surface ID --tool-version V --case CASE --seen TOKEN... (run it in the One Man Band project)")
+    elif sub == "record":
+        print(f"Recorded: {probe.record(project_root(Path.cwd()), args.surface, args.tool_version, args.case, args.seen, args.notes)}")
+    elif sub == "predict":
+        for case, toks in probe.predict(args.surface).items():
+            print(f"{case}: {' '.join(toks)}")
+    elif sub == "questions":
+        print("\n".join(probe.questions(args.run, os.environ, sys.platform)))
+    else:
+        ok, n = probe.grade(args.run, args.answers, os.environ, sys.platform)
+        print(f"keyed facts recoverable: {ok}/{n}")
+    return 0
+
+
 COMMANDS = {
+    "probe": _cmd_probe,
     "verify": _cmd_verify, "check": _cmd_check,
     "render": _cmd_render, "apply": _cmd_apply, "undo": _cmd_undo, "report": _cmd_report,
     "validate": _cmd_validate, "decide": _cmd_decide, "analyze": _cmd_analyze, "scan": _cmd_scan, "skills": _cmd_skills,
