@@ -203,7 +203,8 @@ def grade(run: str, answers: str, env, platform: str) -> tuple[int, int]:
         qs = json.loads(read_text(d / "probe-questions.json"))["questions"]
     except (OSError, ValueError, KeyError):
         raise ValueError("no questions yet: run `probe questions` first") from None
-    given = json.loads(read_text(Path(answers), 1_000_000))
+    # The owner's answers file, not model output: it is read as data only.
+    given = json.loads(read_text(Path(answers), 1_000_000))  # nosemgrep: one-man-band-json-loads-on-model-files-only-in-schema
     if not isinstance(given, dict):
         raise ValueError('answers must be a JSON object: {"Q1": "value"}')
     ok = sum(isinstance(given.get(q["id"]), str) and textutil.normalize(given[q["id"]]) == textutil.normalize(q["answer"]) for q in qs)
