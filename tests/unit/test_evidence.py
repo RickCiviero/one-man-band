@@ -32,6 +32,24 @@ def test_two_lockfiles_demoted_to_medium(tmp_path):
     assert set(got(tmp_path).values()) == {"medium"}
 
 
+def test_lockfile_and_package_manager_agree_stay_strong(tmp_path):
+    put(tmp_path, "pnpm-lock.yaml")
+    put(tmp_path, "package.json", '{"packageManager": "pnpm@9.1.0"}')
+    assert {v for (k, _), v in got(tmp_path).items() if k == "package-manager"} == {"strong"}
+
+
+@pytest.mark.parametrize("spec, want", [(">=3.11,<4", "3.11"), (">=3.9, <4", "3.9"), ("==3.11.*", "3.11"), ("~=3.11", "3.11"), ("<4,>=3.11", "3.11")])
+def test_requires_python_ranges(tmp_path, spec, want):
+    put(tmp_path, "pyproject.toml", f'[project]\nrequires-python = "{spec}"\n')
+    assert ("python-version", want) in got(tmp_path)
+
+
+def test_workspace_and_flag_commands_not_stale(tmp_path):
+    put(tmp_path, "package.json", '{"scripts": {"build": "x"}}')
+    text = "`pnpm --filter web build` `yarn workspace a build` `make -C sub all` `pnpm deploy`\n"
+    assert evidence.stale_refs(text, tmp_path, evidence.scripts(tmp_path)) == []
+
+
 def test_editorconfig_root_section_only(tmp_path):
     put(tmp_path, ".editorconfig", "root = true\n[*.py]\nindent_size = 8\nmax_line_length = 79\n[*]\nindent_style = space\nindent_size = 2\nmax_line_length = 100\n")
     assert got(tmp_path) == {("indent", "2"): "strong", ("line-length", "100"): "strong"}

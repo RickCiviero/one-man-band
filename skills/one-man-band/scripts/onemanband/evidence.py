@@ -121,8 +121,10 @@ def _dict(v: object) -> dict:
 
 def _range_floor(spec: str) -> str:
     """`>=18 <21` -> `18`; `^3.11` -> `3.11`. Empty when nothing usable is left."""
-    parts = spec.lstrip(">=^~v< ").split()
-    return parts[0] if parts else ""
+    for tok in re.split(r"[,\s]+", re.sub(r"([<>=!~^]+)\s+", r"\g<1>", spec.strip())):
+        if tok and tok[0] not in "<!|":
+            return re.sub(r"(\.[*xX])+$", "", tok.lstrip(">=^~v"))
+    return ""
 
 
 def _editorconfig(text: str) -> dict[str, str]:
@@ -267,14 +269,16 @@ def scripts(root: Path) -> set[str]:
 # `pnpm <word>` and `yarn <word>` where the word is the tool's own command, not a script
 _BUILTIN = frozenset(
     "install i add remove rm update up upgrade exec dlx run create init link unlink publish pack audit outdated list ls why config store "
-    "help version import prune rebuild fetch patch dedupe cache global info".split()
+    "help version import prune rebuild fetch patch dedupe cache global info deploy env setup login licenses workspaces node set bin".split()
 )
 
 
 def _command_script(tokens: list[str]) -> str | None:
     """The script or target a command line names, or None when it names none."""
     tool, args = tokens[0], [t for t in tokens[1:] if not t.startswith("-") and "=" not in t]
-    if not args:
+    if not args or any(t in ("--filter", "-F", "-C") for t in tokens):
+        return None
+    if tool in ("pnpm", "yarn") and args[0] == "workspace":
         return None
     if tool in ("npm", "pnpm", "yarn") and args[0] == "run":
         return args[1] if len(args) > 1 else None
