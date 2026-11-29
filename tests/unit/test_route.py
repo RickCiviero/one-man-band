@@ -280,3 +280,12 @@ def test_render_prints_a_clean_error_for_a_non_validation_value_error(world, mon
     monkeypatch.setattr(route, "dry_run", lambda *a, **k: (_ for _ in ()).throw(ValueError("boom")))
     assert cli.main(["render", "--dry-run"]) == 2
     assert "boom" in capsys.readouterr().out
+
+
+def test_the_diff_does_not_show_a_secret_of_the_file_it_rewrites(tmp_path):
+    from onemanband.writers import FileChange
+    from repo_factory import SECRETS
+
+    f = tmp_path / "AGENTS.md"
+    shown = route.render_diff([FileChange(f, tmp_path, f"- key {SECRETS['github-pat']}\n- keep\n", "- keep\n", "write", "")])
+    assert SECRETS["github-pat"] not in shown and "[REDACTED:github-pat]" in shown and "-- keep" not in shown

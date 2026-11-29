@@ -22,6 +22,7 @@ from . import decide, evidence, frontmatter, markdown, registry, report
 from . import lock as lockmod
 from .analyze import analyze
 from .paths import state_dir
+from .redact import redact
 from .render import render_canonical
 from .safe_io import (
     UnsafePathError,
@@ -269,8 +270,9 @@ def render_diff(changes: list[FileChange]) -> str:
         if c.action == "move-to-backup":
             out.append(f"=== {c.path} (moved to backup: {c.reason})\n")
             continue
-        old = (c.old or "").replace("\r\n", "\n").splitlines(keepends=True)
-        new = (c.new or "").replace("\r\n", "\n").splitlines(keepends=True)
+        # the diff goes to the screen, and the screen to the model: a secret in a file being rewritten stays out of it
+        old = redact(c.old or "")[0].replace("\r\n", "\n").splitlines(keepends=True)
+        new = redact(c.new or "")[0].replace("\r\n", "\n").splitlines(keepends=True)
         out.append(f"=== {c.path}" + (" (new file)" if c.old is None else ""))
         diff = difflib.unified_diff(old, new, "/dev/null" if c.old is None else f"a/{rel}", f"b/{rel}")
         out.append("".join(line if line.endswith("\n") else line + "\n" for line in diff))
