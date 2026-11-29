@@ -120,3 +120,52 @@ class Conflict:
     candidate_class: str
     evidence: tuple[str, ...]
     surfaces_view: dict[str, str]
+
+
+@dataclass
+class Item:
+    """One line of the output (spec 5.2). `rules` are the ids it carries."""
+
+    id: str
+    text: str
+    rules: tuple[str, ...]
+    modality: str
+
+
+@dataclass(frozen=True)
+class Verbatim:
+    """A source block copied byte-exact into `section`."""
+
+    id: str
+    block: str
+    section: str
+
+
+@dataclass
+class ScopedGroup:
+    globs: tuple[str, ...]
+    items: list[Item]
+
+
+@dataclass
+class Draft:
+    """The validated draft (spec 5.2). `review` maps an item id to the names of the risky patterns its text matches."""
+
+    sections: dict[str, list[Item]]
+    scoped: list[ScopedGroup]
+    tool_notes: list[Item]
+    private: dict[str, list[Item]]
+    verbatim: list[Verbatim]
+    review: dict[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class Disposition:
+    """What became of one rule. `kind`: kept, merged, scoped, private, superseded, stale, dropped. `item` is the carrying item (or the verbatim
+    block id), `by` the winning rule of a supersession, `decision` the id of the question that backs it."""
+
+    kind: str
+    item: str | None = None
+    by: str | None = None
+    decision: str | None = None
+    surface: str | None = None

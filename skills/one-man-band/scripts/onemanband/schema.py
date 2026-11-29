@@ -4,15 +4,16 @@ Errors carry a JSON pointer and a gate, and a fixed reason: never a value from t
 """
 
 import re
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import replace
+from functools import reduce
 from typing import get_args
 
-from . import literals, markdown, registry, textutil
+from . import analyze, literals, markdown, registry, textutil
 from .analyze import Analysis
 from .batch import model_text
 from .evidence import Evidence
-from .model import Plan, Rule
+from .model import Disposition, Draft, Item, Plan, Rule, ScopedGroup, Verbatim
 from .scope import Scope
 
 Topics = dict  # the parsed topics.json (evidence.topics())
@@ -347,3 +348,230 @@ def validate_plan(obj: object, *, analysis: Analysis, rules: list[Rule], evidenc
             raise _fail(f"/verbatim/{i}/block", "a block that no rule cites")
         verbatim.append(x)
     return Plan(merges, conflicts, drops, private, verbatim)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- draft
+
+SECTIONS = ("overview", "commands", "conventions", "architecture", "testing", "git", "security", "notes")
+PRIVATE_SURFACES = ("claude-code", "copilot", "cursor", "antigravity")
+MAX_ITEM = 240
+_ITEM_ID, _VERB_ID = re.compile(r"I[1-9]\d{0,5}"), re.compile(r"V[1-9]\d{0,4}")
+_CARRIED = frozenset({"kept", "merged", "scoped", "private"})
+
+
+def _item(d: object, ptr: str, known: set[str], seen: set[str]) -> Item:
+    d = _exact(d, {"id", "text", "rules", "modality"}, ptr)
+    if not isinstance(d["id"], str) or not _ITEM_ID.fullmatch(d["id"]) or d["id"] in seen:
+        raise _fail(f"{ptr}/id", "id must look like I1 and be unique")
+    seen.add(d["id"])
+    try:
+        screen_free_text(d["text"], max_len=MAX_ITEM)
+        if not d["text"].strip():
+            raise ValidationError("free text rejected: empty")
+    except ValidationError as e:
+        raise _fail(f"{ptr}/text", str(e)) from None
+    rules = _ids(d["rules"], f"{ptr}/rules", known, "rules", low=1)
+    if not isinstance(d["modality"], str) or d["modality"] not in MODALITIES:
+        raise _fail(f"{ptr}/modality", "unknown modality")
+    return Item(d["id"], d["text"], tuple(rules), d["modality"])
+
+
+def _items(v: object, ptr: str, known: set[str], seen: set[str]) -> list[Item]:
+    return [_item(x, f"{ptr}/{i}", known, seen) for i, x in enumerate(_list(v, ptr))]
+
+
+def _parse_draft(obj: object, known: set[str], blocks: set[str], surfaces: Collection[str]):
+    """The draft, and every item with the place it stands in: (item, kind, key) with kind section, scoped, tool_notes or private."""
+    d = _exact(obj, {"version", "sections", "scoped", "tool_notes", "private", "verbatim"}, "")
+    if d["version"] != 1 or isinstance(d["version"], bool):
+        raise _fail("/version", "unknown version")
+    seen: set[str] = set()
+    placed: list[tuple[Item, str, object]] = []
+    sections: dict[str, list[Item]] = {}
+    for i, s in enumerate(_list(d["sections"], "/sections")):
+        s = _exact(s, {"name", "items"}, f"/sections/{i}")
+        if not isinstance(s["name"], str) or s["name"] not in SECTIONS or s["name"] in sections:
+            raise _fail(f"/sections/{i}/name", "an unknown or repeated section")
+        sections[s["name"]] = _items(s["items"], f"/sections/{i}/items", known, seen)
+        placed += [(x, "section", s["name"]) for x in sections[s["name"]]]
+    scoped: list[ScopedGroup] = []
+    for i, g in enumerate(_list(d["scoped"], "/scoped")):
+        g = _exact(g, {"globs", "items"}, f"/scoped/{i}")
+        gl = g["globs"]
+        if not isinstance(gl, list) or not 0 < len(gl) <= 16 or not all(isinstance(x, str) and 0 < len(x) <= 200 for x in gl):
+            raise _fail(f"/scoped/{i}/globs", "globs must be a list of 1 to 16 globs")
+        try:
+            root = Scope(frozenset(gl)).normalized() == Scope.ROOT
+        except ValueError:
+            raise _fail(f"/scoped/{i}/globs", "a glob cannot be read") from None
+        if root:
+            raise _fail(f"/scoped/{i}/globs", "a scoped group cannot cover the whole repository", "P6")
+        grp = ScopedGroup(tuple(gl), _items(g["items"], f"/scoped/{i}/items", known, seen))
+        scoped.append(grp)
+        placed += [(x, "scoped", i) for x in grp.items]
+    notes = _items(d["tool_notes"], "/tool_notes", known, seen)
+    placed += [(x, "tool_notes", None) for x in notes]
+    priv: dict[str, list[Item]] = {}
+    if not isinstance(d["private"], dict):
+        raise _fail("/private", "private must be an object")
+    for k, v in d["private"].items():
+        if k not in PRIVATE_SURFACES or not any(s == k or s.startswith(k + "-") for s in surfaces):
+            raise _fail("/private", "private items need a selected tool", "P6")
+        priv[k] = _items(v, f"/private/{k}", known, seen)
+        placed += [(x, "private", k) for x in priv[k]]
+    verb, vids = [], set()
+    for i, v in enumerate(_list(d["verbatim"], "/verbatim")):
+        v = _exact(v, {"id", "block", "section"}, f"/verbatim/{i}")
+        if not isinstance(v["id"], str) or not _VERB_ID.fullmatch(v["id"]) or v["id"] in vids:
+            raise _fail(f"/verbatim/{i}/id", "id must look like V1 and be unique")
+        vids.add(v["id"])
+        if not isinstance(v["block"], str) or v["block"] not in blocks or v["section"] not in SECTIONS:
+            raise _fail(f"/verbatim/{i}", "an unknown block or section")
+        verb.append(Verbatim(v["id"], v["block"], v["section"]))
+    return Draft(sections, scoped, notes, priv, verb, {}), placed
+
+
+def _answer(decisions, qid: str):
+    d = decisions.get(qid)
+    if d is None:
+        raise _fail("/decisions", f"question {qid} has no answer", "P8")
+    return d
+
+
+def _external(plan: Plan, by_id: dict[str, Rule], decisions) -> tuple[dict[str, Disposition], list[tuple[str, str | None, tuple[str, ...]]]]:
+    """What the plan and the owner's answers settle without any item: superseded, stale and dropped rules. The second part lists each decision
+    that settles a conflict as (question, winner or None for a custom answer, members).
+
+    `review` on the batch of evidence conflicts means the owner decides each one: nothing is superseded and both rules are carried."""
+    ext: dict[str, Disposition] = {}
+    wins: list[tuple[str, str | None, tuple[str, ...]]] = []
+    for c in plan.conflicts:
+        members = (c["winner"], *c["losers"])
+        if any(by_id[i].safety for i in c["losers"]) or c["class"] in ("divergent", "genuine", "superseded"):
+            qid = c["id"]
+            choice = _answer(decisions, qid).choice
+            if choice != "custom" and choice not in members:
+                raise _fail("/decisions", f"the answer of {qid} names no rule of the conflict", "P8")
+        elif c["class"] == "evidence":
+            qid = "conflicts-evidence"
+            choice = c["winner"] if _answer(decisions, qid).choice == "apply" else None
+        else:
+            continue
+        if choice is None:
+            continue
+        wins.append((qid, None if choice == "custom" else choice, members))
+        for m in members:
+            if m != choice:
+                ext[m] = Disposition("superseded", by=None if choice == "custom" else choice, decision=qid)
+    for x in plan.drops:
+        r = by_id[x["rule"]]
+        qid, yes = (f"drop-{r.id}", "drop") if r.safety else ("drops", "apply")
+        if getattr(decisions.get(qid), "choice", None) == yes and r.id not in ext:
+            ext[r.id] = Disposition("stale" if x["reason"] == "stale" else "dropped", decision=qid)
+    return ext, wins
+
+
+def validate_draft(
+    obj: object, *, rules: list[Rule], plan: Plan, decisions, inv, surfaces: Collection[str], registry, render: Callable | None = None
+) -> tuple[Draft, dict[str, Disposition]]:
+    """The draft and one disposition per rule, checked by gates P1 to P8 (spec 8.1). `decisions` maps a question id to its effective answer
+    (anything with `.choice` and `.text`: the stored answer, else the question's default). Raises ValidationError.
+    `registry` and `render` are for gate P9 (Task 15), which needs the rendered text."""
+    by_id = {r.id: r for r in rules}
+    owner = {b.id: (f, model_text(b.text)) for f in inv.files for b in f.blocks}
+    draft, placed = _parse_draft(obj, set(by_id), set(owner), surfaces)
+
+    def rscope(r: Rule) -> Scope:
+        try:
+            return (r.scope or owner[r.blocks[0]][0].scope).normalized()
+        except ValueError:
+            raise _fail(f"/rules/{r.id}", "the scope of a rule cannot be read", "P6") from None
+
+    def place(kind: str, key) -> tuple[str | None, Scope]:
+        """(the tool a private item is for, the scope of the item) of an item's place."""
+        if kind == "scoped":
+            return None, Scope(frozenset(draft.scoped[key].globs)).normalized()
+        return (key if kind == "private" else None), Scope.ROOT
+
+    ext, wins = _external(plan, by_id, decisions)
+    texts = [d.text for d in decisions.values() if getattr(d, "text", None)]
+    winners = {w for _, w, _ in wins if w}
+    custom = {m for _, w, ms in wins if w is None for m in ms}
+    pinned = {v["block"] for n, v in enumerate(plan.verbatim, 1) if getattr(decisions.get(f"verbatim-{n}"), "choice", "pin") == "pin"}
+    if {v.block for v in draft.verbatim} != pinned:
+        raise _fail("/verbatim", "the verbatim blocks must be exactly the pinned ones", "P3")
+    held = {v.block: v.id for v in draft.verbatim}
+    private_of = {x["rule"]: x["surface"] for x in plan.private}
+
+    cites: dict[str, list[tuple[Item, str, object]]] = {}
+    for it, kind, key in placed:
+        for rid in it.rules:
+            cites.setdefault(rid, []).append((it, kind, key))
+
+    disp: dict[str, Disposition] = {}
+    for rid, r in by_id.items():  # P1, P2, P7
+        c, e = cites.get(rid, []), ext.get(rid)
+        holds = next((held[b] for b in r.blocks if b in held), None)
+        if e and c and rid not in custom:
+            raise _fail(f"/rules/{rid}", "a rule that is superseded, stale or dropped is also carried", "P8" if e.kind == "superseded" else "P1")
+        if e:
+            disp[rid] = e
+        elif c:
+            it, kind, key = c[0]
+            if len({(*place(k, ky)[:1], place(k, ky)[1].globs) for _, k, ky in c}) > 1:
+                raise _fail(f"/rules/{rid}", "a rule cited by two items needs the same scope in both", "P1")
+            disp[rid] = Disposition(
+                "private" if kind == "private" else "scoped" if kind == "scoped" else "merged" if len(it.rules) > 1 else "kept", it.id,
+                surface=key if kind == "private" else None,
+            )
+        elif holds:
+            disp[rid] = Disposition("kept", holds)
+        elif rid in winners:
+            raise _fail(f"/rules/{rid}", "the winner of a decision is not carried", "P8")
+        elif r.safety:
+            raise _fail(f"/rules/{rid}", "a safety rule has no disposition and no owner decision", "P7")
+        else:
+            raise _fail(f"/rules/{rid}", "a rule has no disposition", "P1")
+        if holds and rscope(r) != Scope.ROOT:
+            raise _fail(f"/rules/{rid}", "a verbatim block is in a section, so its rules must apply everywhere", "P6")
+        if r.safety and disp[rid].kind not in _CARRIED and not disp[rid].decision:
+            raise _fail(f"/rules/{rid}", "a safety rule needs an owner decision", "P7")
+    for rid, surf in private_of.items():
+        if any((k, ky) != ("private", surf) for _, k, ky in cites.get(rid, [])):
+            raise _fail(f"/rules/{rid}", "a tool-private rule is carried outside its tool", "P6")
+
+    hosts = analyze.own_hosts(inv.root)
+    for it, kind, key in placed:
+        ptr = f"/items/{it.id}"
+        mine = [by_id[i] for i in it.rules]
+        carried = [r for r in mine if disp[r.id].kind in _CARRIED]
+        quotes = [r.quote for r in mine] + texts
+        if any(not any(literals.contains(q, lit) for q in quotes) for lit in literals.extract(it.text)):  # P4
+            raise _fail(ptr, "a literal of the item is in none of its quotes or the owner's answers", "P4")
+        if carried:
+            if textutil.strength(it.modality) < max(textutil.strength(r.modality) for r in carried):  # P5
+                raise _fail(ptr, "the item is weaker than a rule it carries", "P5")
+            if any(r.modality == "must_not" for r in carried) and not textutil.has_negation(it.text):
+                raise _fail(ptr, "a must-not rule lost its negation", "P5")
+            if textutil.modality(it.text) != it.modality:
+                raise _fail(ptr, "the item's modality does not match its text", "P5")
+            if reduce(Scope.union, (rscope(r) for r in carried)) != place(kind, key)[1]:  # P6
+                raise _fail(ptr, "the item's scope is not the union of the scopes of its rules", "P6")
+            if kind == "private" and any(private_of.get(r.id) != key for r in carried):
+                raise _fail(ptr, "a private item carries a rule that is not private to its tool", "P6")
+        if names := analyze.risky_names(it.text, own_hosts=hosts):
+            draft.review[it.id] = tuple(names)
+    for rid, d in disp.items():  # P3, for a rule an item carries
+        if d.kind in _CARRIED:
+            r = by_id[rid]
+            for lit in literals.extract(r.quote):
+                if not any(literals.contains(i.text, lit) for i, _, _ in cites[rid]) and not any(
+                    b in held and literals.contains(owner[b][1], lit) for b in r.blocks
+                ):
+                    raise _fail(f"/rules/{rid}", "a literal of the quote is in none of the items that cite the rule", "P3")
+    for qid, win, members in wins:  # P8
+        if win is not None and not (disp[win].kind in _CARRIED or disp[win].item in held.values()):
+            raise _fail("/decisions", f"the winner of {qid} is not carried", "P8")
+        if win is None and not any(literals.contains(i.text, decisions[qid].text or "") and set(i.rules) & set(members) for i, _, _ in placed):
+            raise _fail("/decisions", f"the custom answer of {qid} is not carried", "P8")
+    return draft, disp

@@ -193,6 +193,19 @@ def answers(run_dir: Path, qs: list[Question]) -> dict[str, dict]:
     return {q.id: d for q in qs if (d := byq.get(q.id)) and d.get("signature") == q.signature and d.get("choice") in {o.id for o in q.options}}
 
 
+def effective(run_dir: Path) -> dict[str, Decision]:
+    """question id -> the answer that stands: the stored one, else the question's default. A question with neither is left out."""
+    qs = load_questions(run_dir)
+    got = answers(run_dir, qs)
+    out = {}
+    for q in qs:
+        if q.id in got:
+            out[q.id] = Decision(q.id, got[q.id]["choice"], got[q.id].get("text"), q.signature)
+        elif q.default is not None:
+            out[q.id] = Decision(q.id, q.default, None, q.signature)
+    return out
+
+
 def open_questions(run_dir: Path) -> list[Question]:
     qs = load_questions(run_dir)
     done = answers(run_dir, qs)

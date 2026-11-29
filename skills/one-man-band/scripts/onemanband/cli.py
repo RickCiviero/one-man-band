@@ -5,17 +5,18 @@ import json
 import os
 import secrets
 import sys
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, decide, evidence, paths, skillpass, skills
+from . import __version__, decide, evidence, paths, registry, skillpass, skills
 from .analyze import analyze
 from .analyze import to_json as analysis_json
 from .batch import BlockTooBig, make_batches, model_text, write_batches
 from .doctor import doctor, render_doctor
 from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
-from .schema import ValidationError, validate_plan, validate_rules
+from .schema import ValidationError, validate_draft, validate_plan, validate_rules
 from .settings import USER_LEVELS, load_settings
 
 
@@ -45,9 +46,9 @@ def _build_parser() -> argparse.ArgumentParser:
     k.add_argument("--undo", action="store_true", help="restore the snapshot of a skills run")
     k.add_argument("--run", metavar="ID", help="with --after or --undo: the id `--select` printed (default: the newest skills run)")
     v = sub.add_parser("validate", help="check what the model wrote against the current run (gates P0 and the schema)")
-    v.add_argument("what", choices=["rules", "plan"])
+    v.add_argument("what", choices=["rules", "plan", "draft"])
     v.add_argument("file", help="the JSON file the model wrote")
-    v.add_argument("--rules", metavar="FILE", help="with `plan`: the rules JSON the plan answers")
+    v.add_argument("--rules", metavar="FILE", help="with `plan` or `draft`: the rules JSON they answer")
     a = sub.add_parser("analyze", help="cluster the rules, find conflicts, simulate precedence and check evidence (writes analysis.json in the run)")
     a.add_argument("file", help="the rules JSON the model wrote")
     d = sub.add_parser("decide", help="list the open questions of the plan, or record an answer")
@@ -317,6 +318,8 @@ def _load_rules(file: str):
 def _cmd_validate(args) -> int:
     if args.what == "plan":
         return _validate_plan(args)
+    if args.what == "draft":
+        return _validate_draft(args)
     inv, rules, skipped = _load_rules(args.file)
     if inv is None:
         return rules
@@ -348,6 +351,41 @@ def _validate_plan(args) -> int:
     decide.save_questions(d, qs)  # decisions already recorded stay: a question whose signature changed is asked again
     (d / "plan.json").write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"OK: {len(plan.conflicts)} conflicts, {len(plan.merges)} merges, {len(plan.drops)} drops, {len(qs)} questions")
+    return 0
+
+
+def _validate_draft(args) -> int:
+    if not args.rules:
+        print("validate draft needs --rules FILE, the rules JSON the draft answers")
+        return 2
+    inv, rules, _ = _load_rules(args.rules)
+    if inv is None:
+        return rules
+    d = _current_run()
+    try:
+        mode = json.loads(read_text(d / "inventory.json"))["options"]["mode"]
+        ev = evidence.gather(inv.root)
+        found = analyze(inv, rules, ev, surfaces=inv.surfaces_selected)
+        plan = validate_plan(json.loads(read_text(d / "plan.json", 5_000_000)), analysis=found, rules=rules, evidence=ev, mode=mode,
+                             selected=inv.surfaces_selected)
+    except (OSError, ValueError, RecursionError, ValidationError):
+        print("no valid plan: run `validate plan` first")
+        return 2
+    try:
+        obj = json.loads(read_text(Path(args.file), 5_000_000))
+        draft, disp = validate_draft(obj, rules=rules, plan=plan, decisions=decide.effective(d), inv=inv, surfaces=inv.surfaces_selected,
+                                     registry=registry.shipped())
+    except (ValueError, RecursionError):
+        print("INVALID at / []: not valid JSON")
+        return 1
+    except ValidationError as e:
+        print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
+        return 1
+    kinds = Counter(x.kind for x in disp.values())
+    print(f"OK: gates P1-P8 passed; {len(disp)} rules ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))})")
+    for iid, names in draft.review.items():
+        print(f"review {iid}: {', '.join(names)}")
+    (d / "draft.json").write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8", newline="\n")
     return 0
 
 
