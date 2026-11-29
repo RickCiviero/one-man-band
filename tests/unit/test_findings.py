@@ -15,6 +15,7 @@ PLAN = (  # the Task 9 line of the plan, as written (secret:<rule> and shadowed:
 ).split()
 RULING_R4 = "double-load unreadable gemini-filename-invalid path-unsupported".split()  # already in use when Task 9 began
 SKILL_CODES = "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many skills-run-invalid".split()  # Tasks 9b and 13b
+CHECK_CODES = "lock-missing lock-invalid new-instruction-file new-on-demand-file glue-changed mirror-drift budget-exceeded".split()  # Task 17
 IN_USE_BEFORE_TASK_9 = "html-comment-stripped settings-json-invalid frontmatter-scope-unusable codex-fallback-invalid too-many-files".split()
 
 
@@ -68,5 +69,5 @@ def test_the_declared_list_has_the_plan_codes_the_rulings_and_the_codes_already_
 
 
 def test_the_scan_adds_exactly_one_code_of_its_own_to_the_plan_and_the_rulings():
-    known = {*PLAN, *RULING_R4, *IN_USE_BEFORE_TASK_9, *SKILL_CODES}
+    known = {*PLAN, *RULING_R4, *IN_USE_BEFORE_TASK_9, *SKILL_CODES, *CHECK_CODES}
     assert set(model.FINDING_CODES) - known == {"unscanned-name"}  # R4: a Cline .txt rule the scan cannot read

@@ -1,0 +1,14 @@
+- id: one-man-band-check
+  name: One Man Band check
+  description: Fail when instruction files drift from the One Man Band lock.
+  entry: one-man-band check
+  language: python
+  pass_filenames: false
+  always_run: true
+- id: one-man-band-fix-mirrors
+  name: One Man Band fix mirrors
+  description: Rewrite a mirror of AGENTS.md that drifted (the hook still fails once, so that pre-commit re-stages the file).
+  entry: one-man-band check --fix-mirrors
+  language: python
+  pass_filenames: false
+  always_run: true

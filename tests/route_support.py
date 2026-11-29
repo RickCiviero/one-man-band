@@ -55,3 +55,16 @@ def _bullet(path, line):
 
 def snapshot(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file() and ".git" not in p.parts}
+
+
+def applied(tmp_path, monkeypatch, surfaces=SURFACES, claude="none", files=None, scan_args=()):
+    """(project root, Lock) after a whole run: scan, the gates, dry run and apply (no terminal, so the code is passed)."""
+    from onemanband import lock as lockmod
+    from onemanband import route
+    from onemanband.writers import GlueOptions
+
+    root, run = validated_run(tmp_path, monkeypatch, files=files, surfaces=surfaces, scan_args=scan_args)
+    opts = GlueOptions(surfaces.split(","), claude, "import", "--keep-scoped" in scan_args)
+    rec = route.dry_run(run, options=opts, env=os.environ, platform=sys.platform)
+    route.apply(rec.run_id, rec.code, interactive=False, env=os.environ, platform=sys.platform)
+    return root, lockmod.load(root / lockmod.NAME)

@@ -10,15 +10,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import __version__, decide, evidence, paths, registry, route, skillpass, skills
+from . import lock as lockmod
 from .analyze import analyze
 from .analyze import to_json as analysis_json
 from .batch import BlockTooBig, make_batches, model_text, write_batches
+from .check import check
 from .doctor import doctor, render_doctor
 from .render import render_canonical
 from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
 from .schema import ValidationError, check_budgets, validate_draft, validate_plan, validate_rules
 from .settings import USER_LEVELS, load_settings
+from .verify import verify
 from .writers import GlueOptions
 
 
@@ -68,6 +71,9 @@ def _build_parser() -> argparse.ArgumentParser:
     ap_.add_argument("--code", metavar="XXXX", help="the approval code the dry run printed (typed when there is a terminal)")
     u = sub.add_parser("undo", help="put the files of an applied run back, if none was edited since")
     u.add_argument("run_id", nargs="?")
+    sub.add_parser("verify", help="after an apply: does every selected surface load the canonical content once? (read-only)")
+    ck = sub.add_parser("check", help="drift lint against the lock for CI and pre-commit (no model; exit 6 on a failure)")
+    ck.add_argument("--fix-mirrors", action="store_true", help="rewrite a mirror that differs from AGENTS.md (the exit is still 6)")
     rp = sub.add_parser("report", help="the run report (no instruction text)")
     rp.add_argument("run_id", nargs="?")
     return ap
@@ -522,7 +528,28 @@ def _cmd_report(args) -> int:
     return 0 if ids else 2
 
 
+def _cmd_verify(args) -> int:
+    root = project_root(Path.cwd())
+    try:
+        lk = lockmod.load(root / lockmod.NAME)
+    except (lockmod.LockError, OSError) as e:
+        print(f"error: no usable lock: {_plain(str(e))}")
+        return 2
+    rows = verify(root, lk, env=os.environ, platform=sys.platform)
+    for name, level, detail in rows:
+        print(f"{level.upper():<5} {_plain(name)}: {_plain(detail)}")
+    return 1 if any(r[1] == "fail" for r in rows) else 0
+
+
+def _cmd_check(args) -> int:
+    problems = check(project_root(Path.cwd()), fix_mirrors=args.fix_mirrors)
+    for p in problems:
+        print(f"{p.severity.upper():<5} {p.code} {_plain(p.path)}: {_plain(p.detail)}")
+    return 6 if any(p.severity == "fail" for p in problems) else 0
+
+
 COMMANDS = {
+    "verify": _cmd_verify, "check": _cmd_check,
     "render": _cmd_render, "apply": _cmd_apply, "undo": _cmd_undo, "report": _cmd_report,
     "validate": _cmd_validate, "decide": _cmd_decide, "analyze": _cmd_analyze, "scan": _cmd_scan, "skills": _cmd_skills,
     "preview": _cmd_preview, "clean": _cmd_clean, "doctor": _cmd_doctor,

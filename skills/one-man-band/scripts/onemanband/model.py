@@ -26,7 +26,9 @@ FINDING_CODES = frozenset(
     # Task 9b: the installed-skill inventory
     "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many "
     # Task 13b: a skills run whose record cannot be used
-    "skills-run-invalid".split()
+    "skills-run-invalid "
+    # Task 17: what `check` reports against the lock
+    "lock-missing lock-invalid new-instruction-file new-on-demand-file glue-changed mirror-drift budget-exceeded".split()
 )
 # `stale-path` and `stale-script` are reported by evidence.stale_refs (Task 10).
 
