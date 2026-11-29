@@ -343,7 +343,7 @@ def _load_rules(file: str):
         print("inventory changed: rescan")
         return None, 2, 0
     try:
-        obj = json.loads(read_text(Path(file), 5_000_000))
+        obj = json.loads(read_text(Path(file), 5_000_000))  # nosemgrep: one-man-band-json-loads-on-model-files-only-in-schema
     except (ValueError, RecursionError):  # not JSON, or nested too deep to parse
         print("INVALID at / []: not valid JSON")
         return None, 1, 0
@@ -380,7 +380,7 @@ def _validate_plan(args) -> int:
     ev = evidence.gather(inv.root)
     found = analyze(inv, rules, ev, surfaces=inv.surfaces_selected)
     try:
-        obj = json.loads(read_text(Path(args.file), 5_000_000))
+        obj = json.loads(read_text(Path(args.file), 5_000_000))  # nosemgrep: one-man-band-json-loads-on-model-files-only-in-schema
     except OSError:
         print(f"cannot read {args.file}")
         return 2
@@ -421,7 +421,7 @@ def _validate_draft(args) -> int:
         print("no valid plan: run `validate plan` first")
         return 2
     try:
-        obj = json.loads(read_text(Path(args.file), 5_000_000))
+        obj = json.loads(read_text(Path(args.file), 5_000_000))  # nosemgrep: one-man-band-json-loads-on-model-files-only-in-schema
     except OSError:
         print(f"cannot read {args.file}")
         return 2

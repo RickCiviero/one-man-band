@@ -1,0 +1,7 @@
+bandit==1.9.4
+cyclonedx-bom==9.0.0
+hypothesis==6.170.17
+pip-audit==2.10.1
+pytest==9.2.0
+pyyaml==6.0.4
+ruff==0.17.6

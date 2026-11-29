@@ -1,0 +1,110 @@
+rules:
+  - id: one-man-band-no-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: eval/exec/compile/__import__ are banned in the runtime (no dynamic code execution).
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: compile(...)
+      - pattern: __import__(...)
+
+  - id: one-man-band-no-os-command
+    languages: [python]
+    severity: ERROR
+    message: os.system / os.popen / os.exec* are banned (no shell or process execution).
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: os.execv(...)
+      - pattern: os.spawnv(...)
+
+  - id: one-man-band-no-subprocess
+    languages: [python]
+    severity: ERROR
+    message: The runtime must not start processes.
+    pattern-either:
+      - pattern: subprocess.$F(...)
+      - pattern: import subprocess
+
+  - id: one-man-band-no-shell-true
+    languages: [python]
+    severity: ERROR
+    message: shell=True is banned.
+    pattern: $F(..., shell=True, ...)
+
+  - id: one-man-band-no-unsafe-deserialisation
+    languages: [python]
+    severity: ERROR
+    message: pickle, marshal and yaml.load are banned; model output is parsed as JSON only.
+    pattern-either:
+      - pattern: pickle.$F(...)
+      - pattern: marshal.$F(...)
+      - pattern: yaml.load(...)
+      - pattern: yaml.unsafe_load(...)
+
+  - id: one-man-band-no-network
+    languages: [python]
+    severity: ERROR
+    message: The runtime has no network access of its own (socket, urllib.request, http, requests).
+    pattern-either:
+      - pattern: import socket
+      - pattern: import requests
+      - pattern: import urllib.request
+      - pattern: from urllib.request import $X
+      - pattern: import http.client
+      - pattern: socket.$F(...)
+
+  - id: one-man-band-open-for-write-only-in-safe-io
+    languages: [python]
+    severity: ERROR
+    message: Opening files for writing belongs in safe_io.py (contained, symlink-aware, atomic).
+    paths:
+      exclude:
+        - "**/safe_io.py"
+    pattern-either:
+      - pattern: open($F, "w", ...)
+      - pattern: open($F, "wb", ...)
+      - pattern: open($F, "a", ...)
+      - pattern: open($F, "ab", ...)
+      - pattern: open($F, "x", ...)
+
+  - id: one-man-band-no-print-of-instruction-text
+    languages: [python]
+    severity: ERROR
+    message: Never print instruction text by variable; only ids, counts and paths. The one exception is `cli.preview`, which frames its output as untrusted data.
+    paths:
+      exclude:
+        - "**/cli.py"
+    patterns:
+      - pattern: print(..., $X, ...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(text|quote|block|body)$
+
+  - id: one-man-band-json-loads-on-model-files-only-in-schema
+    languages: [python]
+    severity: ERROR
+    message: Model-written JSON files are parsed and validated in schema.py (or by the cli commands that hand them straight to it, marked nosemgrep with the reason).
+    paths:
+      exclude:
+        - "**/schema.py"
+        - "**/safe_io.py"
+    patterns:
+      - pattern: json.loads(read_text(Path($F), ...))
+
+  - id: one-man-band-delete-only-in-safe-io-and-run-cleanup
+    languages: [python]
+    severity: ERROR
+    message: Deleting files belongs in safe_io.py, or in the run-directory cleanup of route.py and cli.py (scan failure, `clean`).
+    paths:
+      exclude:
+        - "**/safe_io.py"
+        - "**/route.py"
+        - "**/cli.py"
+    pattern-either:
+      - pattern: os.remove(...)
+      - pattern: os.unlink(...)
+      - pattern: shutil.rmtree(...)
+      - pattern: $P.unlink(...)
+      - pattern: $P.rmtree(...)
