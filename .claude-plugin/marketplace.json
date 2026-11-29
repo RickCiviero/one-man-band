@@ -1,0 +1,13 @@
+{
+  "name": "one-man-band",
+  "owner": { "name": "RickCiviero" },
+  "description": "One Man Band: one canonical AGENTS.md instead of a pile of instruction files.",
+  "plugins": [
+    {
+      "name": "one-man-band",
+      "source": "./",
+      "version": "1.0.0",
+      "description": "Merge every AI-agent instruction file in this project into one smaller AGENTS.md."
+    }
+  ]
+}

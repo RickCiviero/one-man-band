@@ -1,0 +1,115 @@
+name: install-check
+# Installs One Man Band from each documented channel on fresh runners, then runs `doctor` on every install.
+# Not a required check: it tests what users get from the default branch and from the latest release.
+# The gh skill and Codex plugin channels are unverified: they are continue-on-error, and the job summary records what happened.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag for the zip channel (empty: the latest release)"
+        required: false
+        default: ""
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  channels:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
+    defaults:
+      run:
+        shell: bash # Windows runners default to PowerShell, which cannot parse these scripts
+    env:
+      REPO: RickCiviero/one-man-band
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Pinned tools (npm ci checks every package against its integrity hash)
+        working-directory: .github/install-check
+        run: npm ci
+      - name: Start the job summary
+        run: echo "### Channels on $RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
+      - name: Zip channel (release asset, checksum, attestation)
+        if: always()
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          tag="$TAG"
+          if [ -z "$tag" ]; then tag=$(gh release view --repo "$REPO" --json tagName --jq .tagName); fi
+          version=${tag#v}
+          mkdir zip && cd zip
+          gh release download "$tag" --repo "$REPO" --pattern "one-man-band-$version.zip" --pattern SHA256SUMS
+          python - "one-man-band-$version.zip" <<'PY'
+          import hashlib, sys
+          name = sys.argv[1]
+          want = {l.split()[1].lstrip("*"): l.split()[0] for l in open("SHA256SUMS") if l.strip()}[name]
+          got = hashlib.sha256(open(name, "rb").read()).hexdigest()
+          sys.exit(0 if got == want else f"checksum mismatch for {name}")
+          PY
+          gh attestation verify "one-man-band-$version.zip" --repo "$REPO"
+          python -m zipfile -e "one-man-band-$version.zip" unpacked
+          bash "$root/.github/install-check/check.sh" "zip, release $tag" unpacked
+      - name: npx skills channel (Codex, GitHub Copilot, Cursor, Gemini CLI and Antigravity targets)
+        if: always()
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          tools="$root/.github/install-check/node_modules/.bin"
+          mkdir npx-check && cd npx-check && git init -q
+          for agent in codex github-copilot cursor gemini-cli antigravity; do
+            "$tools/skills" add "$REPO" -a "$agent" -y --copy
+          done
+          bash "$root/.github/install-check/check.sh" "npx skills (codex, github-copilot, cursor, gemini-cli, antigravity)" .
+      - name: GitHub CLI channel (gh skill; unverified)
+        if: always()
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          mkdir gh-skill && cd gh-skill && git init -q
+          gh skill install "$REPO" one-man-band
+          bash "$root/.github/install-check/check.sh" "gh skill" "$HOME"
+      - name: Claude Code plugin marketplace channel
+        if: always()
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          tools="$root/.github/install-check/node_modules/.bin"
+          "$tools/claude" plugin marketplace add "$REPO" --scope user --json
+          "$tools/claude" plugin install one-man-band@one-man-band --scope user --json
+          bash "$root/.github/install-check/check.sh" "Claude Code plugin" "$HOME/.claude"
+      - name: Codex plugin marketplace channel (unverified)
+        if: always()
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          tools="$root/.github/install-check/node_modules/.bin"
+          "$tools/codex" plugin marketplace add "$REPO"
+          bash "$root/.github/install-check/check.sh" "Codex plugin" "$HOME/.codex"
+      - name: Gemini CLI extension channel
+        if: always()
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          tools="$root/.github/install-check/node_modules/.bin"
+          # The macOS runner image sets GIT_CONFIG_SYSTEM, which the Gemini CLI's git layer refuses to use.
+          # Unset it for this step only, so the install runs the way it does on a normal machine.
+          env -u GIT_CONFIG_SYSTEM "$tools/gemini" extensions install "https://github.com/$REPO" --consent --skip-settings
+          bash "$root/.github/install-check/check.sh" "Gemini CLI extension" "$HOME/.gemini"

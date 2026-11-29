@@ -1,0 +1,5 @@
+{
+  "name": "one-man-band",
+  "version": "1.0.0",
+  "description": "Merge every AI-agent instruction file in a project into one smaller AGENTS.md. No rule is lost, and every conflict is settled with you."
+}
