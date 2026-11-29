@@ -67,3 +67,20 @@ class SourceFile:
     trust: Literal["project", "user", "managed", "vendored", "submodule"]
     blocks: list[Block]
     imports: tuple[ImportEdge, ...] = ()  # the `@` references the file itself contains, with what each resolves to (spec 5.2)
+
+
+@dataclass
+class Rule:
+    """One atomic rule the model extracted (spec 5.2). `scope` None means the rule inherits the scope of its file."""
+
+    id: str
+    blocks: tuple[str, ...]
+    quote: str
+    statement: str
+    kind: Literal["command", "convention", "constraint", "workflow", "fact", "pointer", "persona", "tooling"]
+    topic: str
+    keys: dict[str, str]
+    modality: str
+    scope: Scope | None
+    audience: Literal["all"] | tuple[str, ...]
+    safety: bool

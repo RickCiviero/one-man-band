@@ -8,11 +8,12 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, paths, skills
+from . import __version__, evidence, paths, skills
 from .batch import BlockTooBig, make_batches, model_text, write_batches
 from .doctor import doctor, render_doctor
 from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
+from .schema import ValidationError, validate_rules
 from .settings import USER_LEVELS, load_settings
 
 
@@ -37,6 +38,9 @@ def _build_parser() -> argparse.ArgumentParser:
     k.add_argument("--list", action="store_true", help="numbers, names, roots, paths and matched file names")
     k.add_argument("--preview", metavar="N", help="the one matched paragraph of candidate N, fenced as untrusted data")
     k.add_argument("--json", action="store_true", help="with --list: JSON instead of lines")
+    v = sub.add_parser("validate", help="check what the model wrote against the current run (gates P0 and the schema)")
+    v.add_argument("what", choices=["rules"])
+    v.add_argument("file", help="the JSON file the model wrote")
     sub.add_parser("doctor", help="what One Man Band sees and can write here, and what is unverified")
     return ap
 
@@ -202,7 +206,36 @@ def _cmd_skills(args) -> int:
     return 0
 
 
-COMMANDS = {"scan": _cmd_scan, "skills": _cmd_skills, "preview": _cmd_preview, "clean": _cmd_clean, "doctor": _cmd_doctor}
+def _run_inventory():
+    """The inventory of the current run, scanned again with the options the run recorded."""
+    d = _current_run()
+    rec = json.loads(read_text(d / "inventory.json")) if d else None
+    if not isinstance(rec, dict):
+        raise ValueError("no current run: run `scan` first")
+    o = rec["options"]
+    return scan(
+        Path(rec["root"]), surfaces=rec["surfaces_selected"], mode=o["mode"], keep_scoped=o["keep_scoped"], user_level=o["user_level"],
+        excludes=o["excludes"], claude_mode=o["claude_mode"], env=os.environ, platform=sys.platform,
+    )
+
+
+def _cmd_validate(args) -> int:
+    inv = _run_inventory()
+    try:
+        obj = json.loads(read_text(Path(args.file), 5_000_000))
+    except ValueError:  # JSONDecodeError: the file is there but is not JSON
+        print("INVALID at / []: not valid JSON")
+        return 1
+    try:
+        rules, skipped = validate_rules(obj, inv=inv, topics=evidence.topics())
+    except ValidationError as e:
+        print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
+        return 1
+    print(f"OK: {len(rules)} rules, {len(skipped)} skipped")
+    return 0
+
+
+COMMANDS = {"validate": _cmd_validate, "scan": _cmd_scan, "skills": _cmd_skills, "preview": _cmd_preview, "clean": _cmd_clean, "doctor": _cmd_doctor}
 
 
 def main(argv: list[str] | None = None) -> int:
