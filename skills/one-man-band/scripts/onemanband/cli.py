@@ -297,6 +297,9 @@ def _run_inventory():
 
 def _load_rules(file: str):
     """(inventory, rules, skipped count) of the current run, or (None, exit code, 0) after printing why not. Validated as `validate rules` does."""
+    if _current_run() is None:
+        print("no current run: run `scan` first")
+        return None, 2, 0
     inv = _run_inventory()
     recorded = {f["path"]: f["sha256"] for f in json.loads(read_text(_current_run() / "inventory.json"))["files"]}
     if recorded != {f.path: f.meta.sha256 for f in inv.files}:
@@ -340,6 +343,13 @@ def _validate_plan(args) -> int:
     found = analyze(inv, rules, ev, surfaces=inv.surfaces_selected)
     try:
         obj = json.loads(read_text(Path(args.file), 5_000_000))
+    except OSError:
+        print(f"cannot read {args.file}")
+        return 2
+    except (ValueError, RecursionError):
+        print("INVALID at / []: not valid JSON")
+        return 1
+    try:
         plan = validate_plan(obj, analysis=found, rules=rules, evidence=ev, mode=mode, selected=inv.surfaces_selected)
     except (ValueError, RecursionError):
         print("INVALID at / []: not valid JSON")
@@ -373,6 +383,13 @@ def _validate_draft(args) -> int:
         return 2
     try:
         obj = json.loads(read_text(Path(args.file), 5_000_000))
+    except OSError:
+        print(f"cannot read {args.file}")
+        return 2
+    except (ValueError, RecursionError):
+        print("INVALID at / []: not valid JSON")
+        return 1
+    try:
         draft, disp = validate_draft(obj, rules=rules, plan=plan, decisions=decide.effective(d), inv=inv, surfaces=inv.surfaces_selected,
                                      registry=registry.shipped())
     except (ValueError, RecursionError):

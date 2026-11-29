@@ -572,6 +572,8 @@ def validate_draft(
     for qid, win, members in wins:  # P8
         if win is not None and not (disp[win].kind in _CARRIED or disp[win].item in held.values()):
             raise _fail("/decisions", f"the winner of {qid} is not carried", "P8")
+        if win is None and not (decisions[qid].text or "").strip():
+            raise _fail(f"/decisions/{qid}", "a custom answer has no text", "P8")
         if win is None and not any(literals.contains(i.text, decisions[qid].text or "") and set(i.rules) & set(members) for i, _, _ in placed):
             raise _fail("/decisions", f"the custom answer of {qid} is not carried", "P8")
     return draft, disp

@@ -75,3 +75,29 @@ def test_stale_decision_reopens(tmp_path):
     assert decide.open_questions(tmp_path) == []
     decide.save_questions(tmp_path, setup([RULES[0], R("R2", "Use npm 10.", {"package-manager": "npm"})]))  # a rule changed
     assert [q.id for q in decide.open_questions(tmp_path)] == ["C1"]
+
+
+def test_cli_validate_error_paths(home, tmp_path, monkeypatch, capsys):
+    from onemanband import cli
+
+    f = tmp_path / "rules.json"
+    for what in ("plan", "draft"):
+        assert cli.main(["validate", what, str(tmp_path / "x.json"), "--rules", str(f)]) == 2  # no current run
+        assert "no current run" in capsys.readouterr().out
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "AGENTS.md").write_text("- Use pnpm.\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    assert cli.main(["scan", "--out", str(tmp_path / "run")]) == 0
+    bid = json.loads((tmp_path / "run" / "inventory.json").read_text(encoding="utf-8"))["files"][0]["blocks"][0]["id"]
+    rule = {"id": "R1", "blocks": [bid], "quote": "Use pnpm.", "statement": "Use pnpm.", "keys": {"package-manager": "pnpm"},
+            "kind": "convention", "topic": "tooling", "modality": "must", "scope": None, "audience": "all", "safety": False}
+    f.write_text(json.dumps({"rules": [rule], "skipped": []}), encoding="utf-8")
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"version": 1, "merges": [], "conflicts": [], "drops": [], "private": [], "verbatim": []}), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["validate", "plan", str(plan), "--rules", str(f)]) == 0
+    assert cli.main(["validate", "plan", str(tmp_path / "nope.json"), "--rules", str(f)]) == 2
+    assert cli.main(["validate", "draft", str(tmp_path / "nope.json"), "--rules", str(f)]) == 2
+    out = capsys.readouterr().out
+    assert "Traceback" not in out and "cannot read" in out
