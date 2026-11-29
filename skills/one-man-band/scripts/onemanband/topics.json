@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "custom_key_pattern": "^x-[a-z0-9-]{1,30}$",
+  "keys": {
+    "package-manager": {"values": ["npm", "pnpm", "yarn", "bun", "uv", "pip", "poetry", "pdm", "hatch", "cargo", "go", "maven", "gradle"]},
+    "node-version": {"pattern": "^\\d+(\\.\\d+){0,2}$"},
+    "python-version": {"pattern": "^\\d+(\\.\\d+){0,2}$"},
+    "test-runner": {"values": ["vitest", "jest", "mocha", "pytest", "unittest", "go-test", "cargo-test"]},
+    "e2e-runner": {"values": ["playwright", "cypress", "selenium", "puppeteer"]},
+    "formatter": {"values": ["prettier", "biome", "black", "ruff", "gofmt", "rustfmt"]},
+    "linter": {"values": ["eslint", "biome", "ruff", "flake8", "pylint", "golangci-lint", "clippy"]},
+    "type-checker": {"values": ["tsc", "mypy", "pyright"]},
+    "indent": {"values": ["2", "4", "8", "tab"]},
+    "quotes": {"values": ["single", "double"]},
+    "semicolons": {"values": ["always", "never"]},
+    "line-length": {"pattern": "^\\d{2,3}$"},
+    "commit-style": {"values": ["conventional", "gitmoji", "free"]},
+    "response-language": {"pattern": "^[a-z]{2}$"},
+    "docs-language": {"pattern": "^[a-z]{2}$"},
+    "branch-naming": {"pattern": "^[a-z0-9{}<>/_-]{1,40}$"}
+  }
+}

@@ -26,7 +26,7 @@ FINDING_CODES = frozenset(
     # Task 9b: the installed-skill inventory
     "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many".split()
 )
-# `stale-path` and `stale-script` are declared for Task 10 (evidence.stale_refs); nothing reports them yet.
+# `stale-path` and `stale-script` are reported by evidence.stale_refs (Task 10).
 
 
 @dataclass(frozen=True)
