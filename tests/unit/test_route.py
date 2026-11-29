@@ -228,3 +228,55 @@ def test_a_link_is_moved_as_a_link_and_comes_back_as_one(home, tmp_path, monkeyp
     assert not os.path.lexists(root / "CLAUDE.md") and (root / "real.md").read_bytes() == b"- other\n"  # the target was never touched
     undo(rec.run_id, os.environ, sys.platform)
     assert (root / "CLAUDE.md").is_symlink() and (root / "real.md").read_bytes() == b"- other\n" and not (root / LOCK).exists()
+
+
+def _tamper(rec, edit):
+    f = state_runs() / rec.run_id / "record.json"
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    edit(doc)
+    f.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_undo_rejects_a_backup_path_outside_the_run(world, tmp_path):
+    root, run = world
+    rec = dry(run)
+    _apply(rec)
+    moved = next(i for i, c in enumerate(rec.changes) if c["action"] == "move-to-backup")
+    after = snapshot(root)
+    _tamper(rec, lambda d: d["changes"][moved].__setitem__("backup", "../../x"))
+    with pytest.raises(RouteError, match="damaged"):
+        undo(rec.run_id, os.environ, sys.platform)
+    assert snapshot(root) == after
+
+
+def test_undo_rejects_a_missing_backup_and_a_bad_written_hash(world):
+    root, run = world
+    rec = dry(run)
+    _apply(rec)
+    moved = next(i for i, c in enumerate(rec.changes) if c["action"] == "move-to-backup")
+    after = snapshot(root)
+    _tamper(rec, lambda d: d["changes"][moved].pop("backup"))
+    with pytest.raises(RouteError, match="damaged"):
+        undo(rec.run_id, os.environ, sys.platform)
+    _tamper(rec, lambda d: (d["changes"][moved].__setitem__("backup", "backup/moved/0/x"), d["changes"][0].__setitem__("written_sha256", 5)))
+    with pytest.raises(RouteError, match="damaged"):
+        undo(rec.run_id, os.environ, sys.platform)
+    assert snapshot(root) == after
+
+
+def test_apply_rejects_a_tampered_lock_record_and_writes_nothing(world):
+    root, run = world
+    rec = dry(run)
+    before = snapshot(root)
+    _tamper(rec, lambda d: d.__setitem__("lock_text", "{}"))
+    with pytest.raises(RouteError, match="damaged"):
+        _apply(rec)
+    assert snapshot(root) == before
+    assert cli.main(["apply", rec.run_id, rec.code]) == 2
+
+
+def test_render_prints_a_clean_error_for_a_non_validation_value_error(world, monkeypatch, capsys):
+    root, run = world
+    monkeypatch.setattr(route, "dry_run", lambda *a, **k: (_ for _ in ()).throw(ValueError("boom")))
+    assert cli.main(["render", "--dry-run"]) == 2
+    assert "boom" in capsys.readouterr().out

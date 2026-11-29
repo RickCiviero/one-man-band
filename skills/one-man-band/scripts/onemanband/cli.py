@@ -481,6 +481,9 @@ def _cmd_render(args) -> int:
     except route.RouteError as e:
         print(_plain(str(e)))
         return 2
+    except (ValueError, RecursionError) as e:  # a validator failing outside ValidationError: a clean error, not a traceback
+        print(f"error: {_plain(str(e))}")
+        return 2
     return 0
 
 

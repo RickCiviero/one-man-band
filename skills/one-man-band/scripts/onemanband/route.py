@@ -102,7 +102,18 @@ def _damaged() -> RouteError:
     return RouteError("the run record is damaged")
 
 
-def _check_change(ch: dict) -> tuple[Path, Path]:
+def _check_backup(ch: dict, applied: bool) -> None:
+    """`backup` is the run's own `backup/moved/<i>/...` (present once applied); `written_sha256` a hash or None. A user can edit the record."""
+    if ch["action"] == "move-to-backup" and (applied or "backup" in ch):
+        b = ch.get("backup")
+        parts = b.split("/") if isinstance(b, str) else []
+        if len(parts) < 4 or parts[:2] != ["backup", "moved"] or any(p in ("", "..", ".") or "\\" in p for p in parts):
+            raise _damaged()
+    if not isinstance(ch.get("written_sha256"), str | None):
+        raise _damaged()
+
+
+def _check_change(ch: dict, applied: bool = False) -> tuple[Path, Path]:
     """The (path, root) of one change, after the record's own checks: its shape, the root's name, the allow-list and containment."""
     strs = isinstance(ch, dict) and isinstance(ch.get("path"), str) and isinstance(ch.get("root"), str)
     if not strs or ch.get("action") not in ("write", "move-to-backup"):
@@ -125,6 +136,7 @@ def _check_change(ch: dict) -> tuple[Path, Path]:
         ok = ok and rel != lockmod.NAME
     if not ok:
         raise RouteError(f"{rel} is not a file One Man Band {'writes' if ch['action'] == 'write' else 'moves'}")
+    _check_backup(ch, applied)
     return path, root
 
 
@@ -141,8 +153,9 @@ def _load(run_id: str, env, platform) -> RunRecord:
         assert isinstance(rec.changes, list) and isinstance(rec.code, str) and rec.run_id == run_id and isinstance(rec.lock_text, str)
         assert isinstance(rec.inputs, dict) and isinstance(rec.sources, dict)
         for ch in rec.changes:
-            _check_change(ch)
-    except (TypeError, AssertionError) as e:
+            _check_change(ch, rec.applied)
+        lockmod.loads(rec.lock_text)
+    except (TypeError, AssertionError, lockmod.LockError) as e:
         raise _damaged() from e
     return rec
 
@@ -495,7 +508,7 @@ def undo(run_id: str | None, env: Mapping[str, str], platform: str) -> list[Path
     rdir = _run_dir(rec.run_id, env, platform)
     edited = []
     for i, ch in enumerate(rec.changes):
-        path, _ = _check_change(ch)
+        path, _ = _check_change(ch, True)
         if ch["action"] == "write":
             if sha256_file(path) != ch.get("written_sha256"):
                 edited.append(str(path))
