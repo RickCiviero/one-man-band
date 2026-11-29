@@ -281,7 +281,7 @@ def _validate_plan(args) -> int:
     found = analyze(inv, rules, ev, surfaces=inv.surfaces_selected)
     try:
         obj = json.loads(read_text(Path(args.file), 5_000_000))
-        plan = validate_plan(obj, analysis=found, rules=rules, evidence=ev, mode=mode)
+        plan = validate_plan(obj, analysis=found, rules=rules, evidence=ev, mode=mode, selected=inv.surfaces_selected)
     except (ValueError, RecursionError):
         print("INVALID at / []: not valid JSON")
         return 1
@@ -308,8 +308,8 @@ def _cmd_decide(args) -> int:
     if not args.list:
         print("Give --list or --set ID=CHOICE.")
         return 2
-    answered = {x["question"]: x for x in decide.decisions(d)}
     qs = decide.load_questions(d)
+    answered = decide.answers(d, qs)
     if args.json:
         print(json.dumps([{**vars(q), "options": [vars(o) for o in q.options], "answer": answered.get(q.id)} for q in qs], indent=1))
         return 0

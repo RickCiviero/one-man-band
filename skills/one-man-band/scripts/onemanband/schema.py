@@ -4,6 +4,7 @@ Errors carry a JSON pointer and a gate, and a fixed reason: never a value from t
 """
 
 import re
+from collections.abc import Collection
 from dataclasses import replace
 from typing import get_args
 
@@ -250,8 +251,8 @@ def _conflict_entry(i: int, d: object, c, by_id: dict[str, Rule], eids: dict[str
     cls, cand = d["class"], c.candidate_class
     if not isinstance(cls, str) or cls not in (*CLASSES, "superseded"):
         raise _fail(f"{ptr}/class", "unknown class")
-    # superseded is a proposal the cue backs up, so it is open to every candidate that is a real conflict
-    if (cand in ("scope", "audience")) if cls == "superseded" else (CLASSES.index(cls) < CLASSES.index(cand)):
+    # superseded is a proposal the cue backs up, and spec 7.2 lets it relax only an evidence (or superseded) candidate
+    if (cand not in ("evidence", "superseded")) if cls == "superseded" else (CLASSES.index(cls) < CLASSES.index(cand)):
         raise _fail(f"{ptr}/class", "a class may only become stricter than the candidate class")
     members = set(c.rules)
     win = d["winner"]
@@ -285,7 +286,7 @@ def _conflict_entry(i: int, d: object, c, by_id: dict[str, Rule], eids: dict[str
     return d
 
 
-def validate_plan(obj: object, *, analysis: Analysis, rules: list[Rule], evidence: list[Evidence], mode: str) -> Plan:
+def validate_plan(obj: object, *, analysis: Analysis, rules: list[Rule], evidence: list[Evidence], mode: str, selected: Collection[str] = ()) -> Plan:
     """The plan, checked against the analysis it answers (spec 7.2). Raises ValidationError."""
     d = _exact(obj, {"version", "merges", "conflicts", "drops", "private", "verbatim"}, "")
     if d["version"] != 1 or isinstance(d["version"], bool):
@@ -325,7 +326,7 @@ def validate_plan(obj: object, *, analysis: Analysis, rules: list[Rule], evidenc
             raise _fail(f"{ptr}/reason", "this reason is not allowed in this mode")
         ev = _ids(x["evidence"], f"{ptr}/evidence", set(eids), "evidence", high=20)
         proof = {"stale": rid in analysis.stale, "enforced": rid in analysis.enforced_by, "inventory": True,
-                 "tool-not-selected": by_id[rid].audience != "all"}[why]
+                 "tool-not-selected": by_id[rid].audience != "all" and not set(by_id[rid].audience) & set(selected)}[why]
         if not proof or (why == "enforced" and not set(ev) <= set(analysis.enforced_by[rid])):
             raise _fail(ptr, "the analysis does not support this drop")
         drops.append(x)

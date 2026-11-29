@@ -60,11 +60,13 @@ def _opts(*pairs: tuple[str, str]) -> list[Option]:
 
 def _conflict_questions(plan: Plan, analysis: Analysis, by_id: dict[str, Rule]) -> list[Question]:
     cons = {c.id: c for c in analysis.conflicts}
-    out = []
+    out, batch = [], []
     for c in plan.conflicts:
         members = [by_id[i] for i in (c["winner"], *c["losers"])]
         safety = any(by_id[i].safety for i in c["losers"])
         if not (safety or c["class"] in ("divergent", "genuine", "superseded")):
+            if c["class"] == "evidence":
+                batch.append(c)
             continue
         ids = c.get("options") or [c["winner"], *c["losers"]]
         label = lambda i: "Something else (type it)" if i == "custom" else by_id[i].statement  # noqa: E731
@@ -73,6 +75,12 @@ def _conflict_questions(plan: Plan, analysis: Analysis, by_id: dict[str, Rule]) 
         cc = cons[c["id"]]
         out.append(Question(c["id"], "conflict", prompt, _opts(*((i, label(i)) for i in ids)), default,
                             _sig("conflict", cc.key, cc.values, members)))
+    if batch:  # spec 7.2 C4: the evidence-class conflicts are confirmed once, as a batch
+        rs = [by_id[i] for c in batch for i in (c["winner"], *c["losers"])]
+        lines = "; ".join(f"{by_id[c['winner']].statement} wins" for c in batch)
+        out.append(Question("conflicts-evidence", "conflict", f"The repository settles {len(batch)} disagreement(s): {lines}",
+                            _opts(("apply", "Follow the evidence"), ("review", "I will decide each one")), "apply",
+                            _sig("conflict", "evidence-batch", [c["id"] for c in batch], rs)))
     return out
 
 
@@ -179,9 +187,16 @@ def record(run_dir: Path, qid: str, choice: str, text: str | None = None) -> Dec
     return d
 
 
+def answers(run_dir: Path, qs: list[Question]) -> dict[str, dict]:
+    """The stored decisions that still answer their question: same signature, and the choice is still an option."""
+    byq = {d.get("question"): d for d in decisions(run_dir)}
+    return {q.id: d for q in qs if (d := byq.get(q.id)) and d.get("signature") == q.signature and d.get("choice") in {o.id for o in q.options}}
+
+
 def open_questions(run_dir: Path) -> list[Question]:
-    answered = {d.get("question") for d in decisions(run_dir)}
-    return [q for q in load_questions(run_dir) if q.default is None and q.id not in answered]
+    qs = load_questions(run_dir)
+    done = answers(run_dir, qs)
+    return [q for q in qs if q.default is None and q.id not in done]
 
 
 def gate(run_dir: Path, *, tty: bool) -> int:

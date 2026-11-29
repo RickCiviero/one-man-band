@@ -34,8 +34,8 @@ def plan(**kw):
     return {"version": 1, "merges": [], "conflicts": [conflict()], "drops": [], "private": [], "verbatim": [], **kw}
 
 
-def check(obj, *, a=None, rules=RULES, mode="lossless"):
-    return validate_plan(obj, analysis=a or analysis(), rules=rules, evidence=EVID, mode=mode)
+def check(obj, *, a=None, rules=RULES, mode="lossless", selected=()):
+    return validate_plan(obj, analysis=a or analysis(), rules=rules, evidence=EVID, mode=mode, selected=selected)
 
 
 def fails(obj, **kw):
@@ -60,6 +60,11 @@ def test_class_can_only_get_stricter():
     fails(plan(conflicts=[conflict(**{"class": "evidence", "evidence": ["E1"]})]), a=analysis("genuine"))
     check(plan(conflicts=[conflict(**{"class": "genuine"})]), a=analysis("scope"))  # anything may become genuine
     fails(plan(conflicts=[conflict(**{"class": "nonsense"})]))
+    sup = {"class": "superseded", "question": None, "options": None}
+    rules = [R("R1", "We moved to pnpm; npm is no longer used.", keys={"package-manager": "pnpm"}), RULES[1]]
+    for cand in ("divergent", "genuine"):  # superseded may only come from evidence or superseded
+        fails(plan(conflicts=[conflict(**sup)]), a=analysis(cand), rules=rules)
+    check(plan(conflicts=[conflict(**sup)]), a=analysis("evidence"), rules=rules)
 
 
 def test_divergent_and_genuine_need_question_and_options():
@@ -80,11 +85,11 @@ def test_evidence_must_match_winner():
 def test_superseded_requires_cue():
     sup = {"class": "superseded", "question": None, "options": None}
     rules = [R("R1", "We moved to pnpm; npm is no longer used.", keys={"package-manager": "pnpm"}), RULES[1]]
-    check(plan(conflicts=[conflict(**sup)]), rules=rules)
-    e = fails(plan(conflicts=[conflict(**sup)]))  # no cue in "Use pnpm."
+    check(plan(conflicts=[conflict(**sup)]), rules=rules, a=analysis("evidence"))
+    e = fails(plan(conflicts=[conflict(**sup)]), a=analysis("evidence"))  # no cue in "Use pnpm."
     assert e.pointer == "/conflicts/0/class"
     no_value = [R("R1", "Use pnpm instead of yarn.", keys={"package-manager": "pnpm"}), RULES[1]]
-    fails(plan(conflicts=[conflict(**sup)]), rules=no_value)  # the loser's value is not in the quote
+    fails(plan(conflicts=[conflict(**sup)]), rules=no_value, a=analysis("evidence"))  # the loser's value is not in the quote
 
 
 def test_lossless_forbids_enforced_drops():
@@ -104,6 +109,14 @@ def test_stale_and_tool_not_selected_drops_in_lossless():
     check(plan(drops=[{"rule": "R3", "reason": "stale", "evidence": []}]), a=a, rules=r)
     check(plan(drops=[{"rule": "R3", "reason": "tool-not-selected", "evidence": []}]), a=a, rules=r)
     fails(plan(drops=[{"rule": "R1", "reason": "tool-not-selected", "evidence": []}]), a=a, rules=r)  # audience is all
+
+
+def test_tool_not_selected_needs_unselected_audience():
+    r = [*RULES, R("R3", "In Copilot use #codebase.", audience=("copilot", "cursor"))]
+    drop = plan(drops=[{"rule": "R3", "reason": "tool-not-selected", "evidence": []}])
+    check(drop, rules=r, selected=["codex"])
+    e = fails(drop, rules=r, selected=["cursor"])
+    assert e.pointer == "/drops/0"
 
 
 def test_merges_stay_in_one_cluster():
@@ -129,4 +142,5 @@ def test_safety_rule_forces_question():
     qs = decide.questions(check(plan(conflicts=[conflict(**ev_class)]), a=a, rules=risky), a, risky)
     assert next(q for q in qs if q.kind == "conflict").default is None  # the owner decides; the plan does not
     qs = decide.questions(check(plan(conflicts=[conflict(**ev_class)]), a=a), a, RULES)
-    assert not any(q.kind == "conflict" for q in qs)
+    assert [q.id for q in qs if q.kind == "conflict"] == ["conflicts-evidence"]  # one batch, not one question per conflict
+    assert qs[0].default == "apply"

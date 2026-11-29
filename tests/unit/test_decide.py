@@ -67,3 +67,11 @@ def test_cli_decide_without_plan(home, capsys):
 
     assert cli.main(["decide", "--list"]) == 2
     assert "validate plan" in capsys.readouterr().out
+
+
+def test_stale_decision_reopens(tmp_path):
+    decide.save_questions(tmp_path, setup())
+    decide.record(tmp_path, "C1", "R1")
+    assert decide.open_questions(tmp_path) == []
+    decide.save_questions(tmp_path, setup([RULES[0], R("R2", "Use npm 10.", {"package-manager": "npm"})]))  # a rule changed
+    assert [q.id for q in decide.open_questions(tmp_path)] == ["C1"]
