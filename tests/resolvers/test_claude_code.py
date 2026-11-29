@@ -133,8 +133,9 @@ def test_claude_nested_files_are_on_demand_and_links_are_skipped(trap):
     assert state(acts, "pkg/CLAUDE.md") == ["on-demand"]
     acts, _ = run(root, cwd=root / "pkg")
     assert state(acts, "pkg/CLAUDE.md") == ["always"]
-    try:
-        (root / "LINK.md").symlink_to(root / "AGENTS.md")
+    try:  # the link must carry an instruction-file name: a link under any other name is not a candidate and is never reported
+        (root / "other").mkdir()
+        (root / "other" / "CLAUDE.md").symlink_to(root / "AGENTS.md")
     except (OSError, NotImplementedError):
         pytest.skip("symlinks unavailable")
     _, view = run(root)

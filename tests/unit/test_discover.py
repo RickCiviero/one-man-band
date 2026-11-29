@@ -155,7 +155,8 @@ def test_case_variant_next_to_the_real_name(tmp_path):
 
 
 def test_case_variant_pair_from_a_listing_that_has_both_names(tmp_path, monkeypatch):
-    root = build(tmp_path, {"AGENTS.md": "a\n"})  # a disk that ignores case reads both names as the same file: the listing is stood in for
+    # a disk that ignores case reads both names as one file, so the listing is stood in for; a disk that keeps case needs both files
+    root = build(tmp_path, {"AGENTS.md": "a\n"} if ignores_case(tmp_path) else {"AGENTS.md": "a\n", "agents.md": "b\n"})
     monkeypatch.setattr(discover, "walk_tree", lambda root, **kw: iter([("", [], ["AGENTS.md", "agents.md"], [], [])]))
     r = walk(root)
     assert paths(r) == ["AGENTS.md", "agents.md"] and r.case_variants == [("AGENTS.md", "agents.md")]
