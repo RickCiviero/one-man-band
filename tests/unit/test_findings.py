@@ -14,7 +14,7 @@ PLAN = (  # the Task 9 line of the plan, as written (secret:<rule> and shadowed:
     "antigravity-rule-discarded fixture-like"
 ).split()
 RULING_R4 = "double-load unreadable gemini-filename-invalid path-unsupported".split()  # already in use when Task 9 began
-SKILL_CODES = "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many".split()  # Task 9b
+SKILL_CODES = "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many skills-run-invalid".split()  # Tasks 9b and 13b
 IN_USE_BEFORE_TASK_9 = "html-comment-stripped settings-json-invalid frontmatter-scope-unusable codex-fallback-invalid too-many-files".split()
 
 

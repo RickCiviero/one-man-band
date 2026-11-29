@@ -24,7 +24,9 @@ FINDING_CODES = frozenset(
     # new in Task 9: a file in a rules folder that the scan does not read, for example a Cline `.txt` rule
     "unscanned-name "
     # Task 9b: the installed-skill inventory
-    "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many".split()
+    "skill-unreadable skill-link skill-oversized skill-name-invalid skill-too-many "
+    # Task 13b: a skills run whose record cannot be used
+    "skills-run-invalid".split()
 )
 # `stale-path` and `stale-script` are reported by evidence.stale_refs (Task 10).
 

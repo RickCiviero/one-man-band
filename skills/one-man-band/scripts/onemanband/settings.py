@@ -10,7 +10,8 @@ from .safe_io import read_text
 
 DEFAULT_MAX_BATCHES = 10
 USER_LEVELS = ("off", "report", "analyze")  # ordered: each is a wider reach into user-level files
-KEYS = ("deny_surfaces", "user_level", "max_batches", "require_lossless")
+SKILL_RUNS = ("off", "list", "run")  # ordered: off hides the skills pass, list shows the checklist only, run may select
+KEYS = ("deny_surfaces", "user_level", "max_batches", "require_lossless", "skill_run")
 
 
 @dataclass
@@ -20,6 +21,7 @@ class Settings:
     max_batches: int
     require_lossless: bool
     sources: dict[str, str]  # key -> default | policy | config | policy+config
+    skill_run: str = "run"  # off | list | run; a policy value is an upper bound
 
 
 def _read(path: Path, label: str) -> dict:
@@ -37,6 +39,7 @@ def _read(path: Path, label: str) -> dict:
             "user_level": v in USER_LEVELS,
             "max_batches": isinstance(v, int) and not isinstance(v, bool) and v >= 1,
             "require_lossless": isinstance(v, bool),
+            "skill_run": v in SKILL_RUNS,
         }[k]
         if not ok:
             raise ValueError(f"{label}: bad value for {k!r}")
@@ -54,6 +57,7 @@ def load_settings(
         return "+".join(n for n, d in (("policy", pol), ("config", cfg)) if key in d) or "default"
 
     levels = [d["user_level"] for d in (pol, cfg) if "user_level" in d]
+    runs = [d["skill_run"] for d in (pol, cfg) if "skill_run" in d]
     batches = [d["max_batches"] for d in (pol, cfg) if "max_batches" in d]
     return Settings(
         deny_surfaces=frozenset(pol.get("deny_surfaces", [])) | frozenset(cfg.get("deny_surfaces", [])),
@@ -61,4 +65,5 @@ def load_settings(
         max_batches=min(batches) if batches else DEFAULT_MAX_BATCHES,
         require_lossless=bool(pol.get("require_lossless") or cfg.get("require_lossless")),
         sources={k: src(k) for k in KEYS},
+        skill_run=min(runs, key=SKILL_RUNS.index) if runs else "run",
     )

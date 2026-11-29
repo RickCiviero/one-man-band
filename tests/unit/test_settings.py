@@ -54,7 +54,7 @@ def test_settings_sources_reported(tmp_path):
     cfg = _w(tmp_path, "c.toml", 'deny_surfaces = ["cline"]\nrequire_lossless = true\n')
     assert _load(tmp_path, pol, cfg).sources == {
         "deny_surfaces": "policy+config", "user_level": "default",
-        "max_batches": "policy", "require_lossless": "config",
+        "max_batches": "policy", "require_lossless": "config", "skill_run": "default",
     }
 
 

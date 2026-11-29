@@ -8,7 +8,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, decide, evidence, paths, skills
+from . import __version__, decide, evidence, paths, skillpass, skills
 from .analyze import analyze
 from .analyze import to_json as analysis_json
 from .batch import BlockTooBig, make_batches, model_text, write_batches
@@ -40,6 +40,10 @@ def _build_parser() -> argparse.ArgumentParser:
     k.add_argument("--list", action="store_true", help="numbers, names, roots, paths and matched file names")
     k.add_argument("--preview", metavar="N", help="the one matched paragraph of candidate N, fenced as untrusted data")
     k.add_argument("--json", action="store_true", help="with --list: JSON instead of lines")
+    k.add_argument("--select", nargs="?", const="", metavar="none|all|1,2", help="choose skills and snapshot the instruction files (runs no skill)")
+    k.add_argument("--after", action="store_true", help="record the instruction files once the selected skills have run")
+    k.add_argument("--undo", action="store_true", help="restore the snapshot of a skills run")
+    k.add_argument("--run", metavar="ID", help="with --after or --undo: the id `--select` printed (default: the newest skills run)")
     v = sub.add_parser("validate", help="check what the model wrote against the current run (gates P0 and the schema)")
     v.add_argument("what", choices=["rules", "plan"])
     v.add_argument("file", help="the JSON file the model wrote")
@@ -194,7 +198,59 @@ def _skill_inventory() -> tuple[list[skills.SkillCandidate], list]:
     return skills.inventory(project_root(Path.cwd()), env=os.environ, platform=sys.platform)
 
 
+def _skills_files(root: Path, cands: list[skills.SkillCandidate]) -> list[Path]:
+    """The instruction files the scan finds, plus the plain names the candidates match (they may create one)."""
+    inv = scan(root, surfaces=None, mode="lossless", keep_scoped=False, user_level="analyze", excludes=[], claude_mode="claude-md-or-agents-md",
+               env=os.environ, platform=sys.platform)
+    out = [Path(os.path.abspath(root / f.path)) for f in inv.files]
+    out += [root / n for c in cands for n in c.matched if "*" not in n and not (root / n).is_dir()]
+    return list(dict.fromkeys(out))
+
+
+def _skills_pass(args) -> int:
+    runs = paths.state_dir(os.environ, sys.platform) / "runs"
+    mode = load_settings(os.environ, sys.platform).skill_run
+    if mode == "off" or (mode == "list" and args.select is not None):
+        print(f"The skills pass is {'off' if mode == 'off' else 'list-only'} by policy or config (skill_run).")
+        return 2
+    if args.select is not None:
+        cands, _ = _skill_inventory()
+        sel = args.select or None
+        try:
+            rec = skillpass.select(runs, candidates=cands, selection=sel, instruction_files=_skills_files(project_root(Path.cwd()), cands),
+                                   interactive=sys.stdin.isatty())
+        except skillpass.NoSelection:
+            print("Say which skills: --select none, --select all or --select 1,3 (see `skills --list`).")
+            return 5
+        if rec is None:
+            print("no skills selected")
+            return 0
+        print(rec.run_id)
+        return 0
+    try:
+        d, bad = skillpass.find_run(runs, args.run)
+        for f in bad:
+            print(_plain(f"{f.code}: {f.path}"))
+        rec = skillpass.load(d)
+        files = [Path(p) for p in rec.snapshot]
+        if args.after:
+            skillpass.after(d, files)
+            print(f"Recorded the instruction files after the skills ran ({rec.run_id}).")
+        else:
+            restored = skillpass.undo(d, files)
+            print(_plain("Restored: " + ", ".join(map(str, restored))) if restored else "Nothing to restore.")
+    except skillpass.RunLookup as e:
+        print(_plain(str(e)))
+        return 2
+    except skillpass.UndoRefused as e:
+        print(_plain(str(e)))
+        return 1
+    return 0
+
+
 def _cmd_skills(args) -> int:
+    if args.select is not None or args.after or args.undo:
+        return _skills_pass(args)
     if args.preview is not None:
         cands, _ = _skill_inventory()
         c = cands[int(args.preview) - 1] if args.preview.isdecimal() and 0 < int(args.preview) <= len(cands) else None
