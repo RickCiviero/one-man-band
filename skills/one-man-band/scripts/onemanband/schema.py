@@ -4,9 +4,11 @@ Errors carry a JSON pointer and a gate, and a fixed reason: never a value from t
 """
 
 import re
+from dataclasses import replace
 from typing import get_args
 
 from . import literals, markdown, registry, textutil
+from .batch import model_text
 from .model import Rule
 from .scope import Scope
 
@@ -113,20 +115,20 @@ def _rule(i: int, d: object, topics: Topics, owner: dict, ids: set[str], audienc
         raise _fail(f"{ptr}/blocks", "the blocks of one rule must come from one file")
     file = owner[blocks[0]][0]
     quote = _str(d["quote"], f"{ptr}/quote", MAX_QUOTE, "quote")
-    if _collapse(quote) not in _collapse(" ".join(owner[b][1].text for b in blocks)):
+    if _collapse(quote) not in _collapse(" ".join(owner[b][2] for b in blocks)):
         raise _fail(f"{ptr}/quote", "the quote is not verbatim text of the cited blocks")
     stmt = _str(d["statement"], f"{ptr}/statement", MAX_STATEMENT, "statement")
     try:
         screen_free_text(stmt, max_len=MAX_STATEMENT)
     except ValidationError as e:
         raise _fail(f"{ptr}/statement", str(e)) from None
-    if d["kind"] not in KINDS:
+    if not isinstance(d["kind"], str) or d["kind"] not in KINDS:
         raise _fail(f"{ptr}/kind", "unknown kind")
     topic = d["topic"]
     if not isinstance(topic, str) or not _TOPIC.fullmatch(topic):
         raise _fail(f"{ptr}/topic", "topic must be lower-case words joined by hyphens")
     keys = _keys(d["keys"], topics, f"{ptr}/keys")
-    if d["modality"] not in MODALITIES:
+    if not isinstance(d["modality"], str) or d["modality"] not in MODALITIES:
         raise _fail(f"{ptr}/modality", "unknown modality")
     if d["modality"] == "must_not" and not textutil.has_negation(quote):
         raise _fail(f"{ptr}/modality", "must_not needs a negation in the quote")
@@ -152,13 +154,18 @@ def _rule(i: int, d: object, topics: Topics, owner: dict, ids: set[str], audienc
     return Rule(rid, tuple(blocks), quote, stmt, d["kind"], topic, keys, d["modality"], scope, aud, safety)
 
 
+def _bare_fence(s: str) -> bool:
+    """A fence marker line with no info string, or only a bare language word."""
+    return re.fullmatch(r"[\w+#.-]*", s.strip("`~ 	")) is not None
+
+
 def _p0(block, quotes: list[str]) -> None:
     """Every sentence of a cited block is mostly in the quotes, and every literal is in one of them."""
     union_text = _collapse(" ".join(quotes))
     union = frozenset().union(*(textutil.tokens(q) for q in quotes))
     for s in markdown.block_sentences(block):
         if block.type in ("code", "table"):
-            if not s.startswith(("```", "~~~")) and _collapse(s) not in union_text:
+            if _collapse(s) not in union_text and not (s.startswith(("```", "~~~")) and _bare_fence(s)):
                 raise _fail("/rules", f"block {block.id}: a line is not quoted exactly", "P0")
             continue
         t = textutil.tokens(s)
@@ -174,7 +181,7 @@ def validate_rules(obj: object, *, inv, topics: Topics) -> tuple[list[Rule], dic
     d = _exact(obj, {"rules", "skipped"}, "")
     if not isinstance(d["rules"], list) or not isinstance(d["skipped"], list) or len(d["rules"]) > MAX_RULES or len(d["skipped"]) > 10 * MAX_RULES:
         raise _fail("", "rules and skipped must be lists of a sane size")
-    owner = {b.id: (f, b) for f in inv.files for b in f.blocks}
+    owner = {b.id: (f, b, model_text(b.text)) for f in inv.files for b in f.blocks}
     audiences, ids = set(registry.shipped().ids()), set()
     rules = [_rule(i, r, topics, owner, ids, audiences) for i, r in enumerate(d["rules"])]
     skipped: dict[str, str] = {}
@@ -183,21 +190,21 @@ def validate_rules(obj: object, *, inv, topics: Topics) -> tuple[list[Rule], dic
         s = _exact(s, {"block", "reason"}, ptr)
         if not isinstance(s["block"], str) or s["block"] not in owner or s["block"] in skipped:
             raise _fail(f"{ptr}/block", "an unknown or repeated block")
-        if s["reason"] not in SKIP_REASONS:
+        if not isinstance(s["reason"], str) or s["reason"] not in SKIP_REASONS:
             raise _fail(f"{ptr}/reason", "unknown reason")
         skipped[s["block"]] = s["reason"]
     cited: dict[str, list[str]] = {}
     for r in rules:
         for b in r.blocks:
             cited.setdefault(b, []).append(r.quote)
-    for bid, (_, block) in owner.items():
+    for bid, (_, block, mt) in owner.items():
         if bid in cited and bid in skipped:
             raise _fail("/skipped", f"block {bid} is both cited and skipped", "P0")
         if bid in skipped:
-            if block.type != "heading" and literals.extract(block.text):
+            if block.type != "heading" and literals.extract(mt):
                 raise _fail("/skipped", f"block {bid}: a skipped block holds a literal", "P0")
         elif bid in cited:
-            _p0(block, cited[bid])
+            _p0(replace(block, text=mt), cited[bid])
         else:
             raise _fail("/rules", f"block {bid} is neither cited nor skipped", "P0")
     return rules, skipped

@@ -221,9 +221,13 @@ def _run_inventory():
 
 def _cmd_validate(args) -> int:
     inv = _run_inventory()
+    recorded = {f["path"]: f["sha256"] for f in json.loads(read_text(_current_run() / "inventory.json"))["files"]}
+    if recorded != {f.path: f.meta.sha256 for f in inv.files}:
+        print("inventory changed: rescan")
+        return 2
     try:
         obj = json.loads(read_text(Path(args.file), 5_000_000))
-    except ValueError:  # JSONDecodeError: the file is there but is not JSON
+    except (ValueError, RecursionError):  # not JSON, or nested too deep to parse
         print("INVALID at / []: not valid JSON")
         return 1
     try:

@@ -252,3 +252,68 @@ def test_cli_validate_rules(tmp_path, monkeypatch, capsys, home):
     out = capsys.readouterr().out
     assert out.startswith("INVALID at ") and "[P0]" in out
     assert cli.main(["validate", "rules", str(tmp_path / "missing.json")]) == 2
+
+
+def _one_block_doc(body, quote_of=None):
+    from onemanband.batch import model_text
+
+    inv = make_inv(body)
+    h, b = inv.files[0].blocks[0].id, inv.files[0].blocks[1].id
+    blk = inv.files[0].blocks[1]
+    q = model_text(blk.text) if quote_of is None else quote_of
+    return inv, {"rules": [rule("R1", [b], q)], "skipped": [{"block": h, "reason": "heading"}]}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "# T\n\nUse key AKIAIOSFODNN7EXAMPLE for the build.\n",
+        "# T\n\nAlways use pnp​m, never npm.\n",
+        "# T\n\nRun `cat <<< hi` in the shell.\n",
+    ],
+)
+def test_p0_uses_model_text(body):
+    inv, doc = _one_block_doc(body)
+    assert check(inv, doc)[0][0].id == "R1"
+
+
+@pytest.mark.parametrize("field,val", [("kind", ["x"]), ("modality", {"a": 1})])
+def test_unhashable_rule_values_invalid(field, val):
+    inv = make_inv()
+    doc = full(inv)
+    doc["rules"][0][field] = val
+    fails(inv, doc, pointer=f"/rules/0/{field}")
+
+
+def test_unhashable_skip_reason_invalid():
+    inv = make_inv()
+    doc = full(inv)
+    doc["skipped"][0]["reason"] = ["heading"]
+    fails(inv, doc, pointer="/skipped/0/reason")
+
+
+def test_fence_info_string_claim_rejected():
+    body = "# T\n\n```bash always deploy on friday\npnpm lint\n```\n"
+    inv, doc = _one_block_doc(body, quote_of="pnpm lint")
+    fails(inv, doc, gate="P0")
+    doc["rules"][0]["quote"] = "```bash always deploy on friday\npnpm lint"
+    assert check(inv, doc)
+
+
+def test_cli_validate_deep_json_and_stale_inventory(tmp_path, monkeypatch, capsys, home):
+    from onemanband import cli
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    (repo / "AGENTS.md").write_text(BODY, encoding="utf-8")
+    monkeypatch.chdir(repo)
+    assert cli.main(["scan", "--out", str(tmp_path / "run")]) == 0
+    f = tmp_path / "deep.json"
+    f.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["validate", "rules", str(f)]) == 1
+    assert capsys.readouterr().out.startswith("INVALID")
+    (repo / "AGENTS.md").write_text(BODY + "\n- Extra rule.\n", encoding="utf-8")
+    assert cli.main(["validate", "rules", str(f)]) == 2
+    assert "inventory changed: rescan" in capsys.readouterr().out
