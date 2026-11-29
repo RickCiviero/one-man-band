@@ -144,12 +144,23 @@ def test_risky_clean_and_own_host():
     assert an.risky_names(clean, own_hosts=frozenset({"github.com"})) == []
 
 
-def test_risky_linear_on_adversarial_input():
-    n = 100_000
-    for s in ("curl " * (n // 5), "rm " * (n // 3), "ignore" + " " * n, "A" * n, "git push " * (n // 9), "http://" * (n // 7), "skip " * (n // 5)):
+def _families(n):
+    return ("curl " * (n // 5), "rm " * (n // 3), "ignore" + " " * n, "A" * n, "git push " * (n // 9), "http://" * (n // 7), "skip " * (n // 5))
+
+
+def _elapsed(s):
+    best = float("inf")
+    for _ in range(3):  # best of three keeps one slow runner from failing the test
         t = time.perf_counter()
         an.risky_names(s, own_hosts=frozenset())
-        assert time.perf_counter() - t < 2
+        best = min(best, time.perf_counter() - t)
+    return best
+
+
+def test_risky_linear_on_adversarial_input():
+    # Linear, not absolute: a 4x larger input must cost well under 8x as much (quadratic would be about 16x).
+    for small, big in zip(_families(25_000), _families(100_000), strict=True):
+        assert _elapsed(big) < 8 * _elapsed(small) + 0.05
 
 
 def test_risky_hosts_read_from_repo(tmp_path):

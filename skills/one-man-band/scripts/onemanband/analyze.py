@@ -85,12 +85,12 @@ def _chmod(t: str, _h) -> bool:
 
 
 def _force_push(t: str, _h) -> bool:
+    # Linear: the flag search depends only on the first `git ... push` on a line, so one pass per line is enough.
     for line in t.split("\n"):
         w = _words(line)
-        for i, x in enumerate(w):
-            if x == "git" and "push" in w[i + 1 : i + 4]:
-                if {"--force", "-f", "--force-with-lease"} & set(w[i + 2 :]):
-                    return True
+        start = next((i for i, x in enumerate(w) if x == "git" and "push" in w[i + 1 : i + 4]), None)
+        if start is not None and any(x in {"--force", "-f", "--force-with-lease"} for x in w[start + 2 :]):
+            return True
     return False
 
 
