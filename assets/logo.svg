@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="currentColor" color="#22252B" role="img" aria-label="One Man Band: a street musician with bass drum, cymbals, harmonica and guitar">
+  <title>One Man Band</title>
+  <!-- head and hat -->
+  <circle cx="64" cy="22" r="9"/>
+  <rect x="52" y="10" width="24" height="4" rx="1"/>
+  <rect x="57" y="3" width="14" height="8" rx="2"/>
+  <!-- harmonica at the mouth -->
+  <rect x="53" y="26" width="22" height="5" rx="1"/>
+  <!-- body -->
+  <path d="M54 33h20l6 38H48z"/>
+  <!-- legs -->
+  <path d="M52 70h10l-3 48h-9zM66 70h10l3 48h-9z"/>
+  <!-- bass drum on the back -->
+  <ellipse cx="30" cy="62" rx="22" ry="22" fill-opacity=".85"/>
+  <circle cx="30" cy="62" r="13" fill="#F4F1EA"/>
+  <circle cx="30" cy="62" r="5"/>
+  <!-- cymbals between the knees -->
+  <ellipse cx="54" cy="92" rx="9" ry="3"/>
+  <ellipse cx="74" cy="92" rx="9" ry="3"/>
+  <!-- guitar -->
+  <ellipse cx="96" cy="86" rx="14" ry="11"/>
+  <ellipse cx="108" cy="78" rx="8" ry="7"/>
+  <path d="M104 76 80 48l3-3 25 29z"/>
+  <rect x="76" y="40" width="10" height="9" rx="1" transform="rotate(-8 81 44)"/>
+</svg>
