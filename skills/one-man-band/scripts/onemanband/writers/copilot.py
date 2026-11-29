@@ -15,7 +15,7 @@ def write(draft: Draft, inv: Inventory, opts: GlueOptions, text: str) -> list[Fi
         "folded into AGENTS.md",
     )
     if "copilot-instructions-only" in opts.surfaces:
-        out += put(inv, MIRROR, text, "a mirror of AGENTS.md, which this surface does not read")
+        out += put(inv, MIRROR, text, "a mirror of AGENTS.md, which this surface does not read", exact=True)
     else:
         out += moves(inv, opts, lambda f: f.path == MIRROR, "folded into AGENTS.md")
     return out + own

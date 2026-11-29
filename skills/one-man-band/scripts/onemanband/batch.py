@@ -44,14 +44,14 @@ def _neutral(s: str) -> str:
     return s.replace("<<<", "‹‹‹")  # a run of any length: what is left of it is shorter than three
 
 
-def model_text(text: str, counts: Counter | None = None) -> str:
+def model_text(text: str, counts: Counter | None = None, *, neutral: bool = True) -> str:
     """A block's text as the model reads it, and the text its quotes must be checked against (Task 11: the quote check and gate P0 compare with
     `model_text(source)`, not with the source). Secrets are redacted, then the hidden characters of spec S6 are deleted (a tag character or a
     bidirectional override can carry an instruction the owner cannot see), then `<<<` becomes `‹‹‹`.
 
     When the deletion changes the text, the redaction runs again: a secret with a zero-width character inside it escapes every rule, and the
     deletion would hand the model the whole secret. The `<<<` step comes last since deleting can join `<<` and `<`. `counts`, when given,
-    takes the redactions."""
+    takes the redactions. `neutral=False` skips the `<<<` step: text the owner reads, not the model (a verbatim block of the canonical file)."""
     red, found = redact(text)
     clean = strip_hidden(red)
     if clean != red:
@@ -59,7 +59,7 @@ def model_text(text: str, counts: Counter | None = None) -> str:
         found = found + again
     if counts is not None:
         counts.update(found)
-    return _neutral(clean)
+    return _neutral(clean) if neutral else clean
 
 
 def _field(s: str) -> str:

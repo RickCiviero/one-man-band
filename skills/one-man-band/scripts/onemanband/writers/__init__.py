@@ -86,13 +86,14 @@ def keep(inv: Inventory, rel: str, reason: str) -> FileChange:
     return FileChange(inv.root / rel, inv.root, old_text(inv, rel), None, "keep", reason)
 
 
-def put(inv: Inventory, rel: str, text: str, reason: str) -> list[FileChange]:
-    """Write `text` to `rel`. A link there is moved first (the write never goes through it); a file that already has the text is kept."""
+def put(inv: Inventory, rel: str, text: str, reason: str, *, exact: bool = False) -> list[FileChange]:
+    """Write `text` to `rel`. A link there is moved first (the write never goes through it); a file that already has the text is kept
+    (`exact`, for a mirror: byte for byte; otherwise line endings are ignored)."""
     p = inv.root / rel
     if linked(inv, rel):
         return [move(inv, rel, reason), FileChange(p, inv.root, None, text, "write", reason)]
     old = old_text(inv, rel)
-    if old is not None and old.replace("\r\n", "\n") == text.replace("\r\n", "\n"):
+    if old is not None and (old == text if exact else old.replace("\r\n", "\n") == text.replace("\r\n", "\n")):
         return [FileChange(p, inv.root, old, None, "keep", f"{reason}: already as it should be")]
     return [FileChange(p, inv.root, old, text, "write", reason)]
 

@@ -69,9 +69,9 @@ def _bullets(items) -> list[str]:
 
 def render_canonical(draft: Draft, rules: list[Rule], inv: Inventory) -> str:
     """Sections in the fixed order, then the scoped groups, then the tool notes. Verbatim blocks are copied from the source as the owner sees it
-    (`model_text`: no secret, no hidden character), with the line endings of the target."""
+    (`model_text` without the `<<<` rewrite: no secret, no hidden character, nothing else changed), with the line endings of the target."""
     names = _HEADINGS[_language(inv)]
-    text = {b.id: model_text(b.text) for f in inv.files for b in f.blocks}
+    text = {b.id: model_text(b.text, neutral=False) for f in inv.files for b in f.blocks}
     parts: list[str] = []
     for n, name in enumerate(SECTIONS):
         items, verb = draft.sections.get(name, []), [text[v.block] for v in draft.verbatim if v.section == name]

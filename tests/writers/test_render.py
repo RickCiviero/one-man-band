@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fs_support import build
 from gates_support import item, world
-from onemanband.model import Draft, Item, Plan, ScopedGroup
+from onemanband.model import Draft, Item, Plan, ScopedGroup, Verbatim
 from onemanband.registry import load_registry
 from onemanband.render import render_canonical, render_private
 from onemanband.schema import ValidationError, check_budgets, validate_draft
@@ -135,3 +135,15 @@ def test_a_glob_cannot_break_out_of_its_heading(glob):
     with pytest.raises(ValidationError) as e:
         validate_draft(d, rules=rules, plan=Plan([], [], [], [], []), decisions={}, inv=inv, surfaces=["claude-code"], registry=None)
     assert e.value.pointer == "/scoped/0/globs"
+
+
+def test_verbatim_keeps_here_string_and_redacts_secrets(tmp_path):
+    secret = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    src = f"## Commands\n\n```sh\ngrep a <<< b\n```\n\n```sh\nexport TOKEN={secret}\n```\n"
+    inv = do_scan(build(tmp_path, {"AGENTS.md": src}), tmp_path)
+    ids = [b.id for f in inv.files for b in f.blocks if b.type == "code"]
+    assert len(ids) == 2
+    d = Draft({}, [], [], {}, [Verbatim("V1", ids[0], "commands"), Verbatim("V2", ids[1], "commands")], {})
+    out = render_canonical(d, [], inv)
+    assert "grep a <<< b" in out and "‹‹‹" not in out
+    assert secret not in out

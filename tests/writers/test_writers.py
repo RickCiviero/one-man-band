@@ -136,3 +136,14 @@ def test_writers_touch_no_file(tmp_path):
     plan(inv, opts("claude-code", "codex", "copilot-instructions-only", "cursor", "gemini-cli", "antigravity", "zed"))
     after = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert before == after
+
+
+def test_lf_mirror_next_to_crlf_canonical_is_not_kept(tmp_path):
+    root = build(tmp_path, {"AGENTS.md": "# T\r\n\r\n- Run `pnpm test`.\r\n"})
+    inv0 = do_scan(root, tmp_path)
+    text = render_canonical(fixed_draft(inv0), [], inv0)
+    assert "\r\n" in text
+    root = build(tmp_path / "b", {"AGENTS.md": "# T\r\n", ".github/copilot-instructions.md": text.replace("\r\n", "\n")})
+    inv = do_scan(root, tmp_path)
+    got = by_path(plan_changes(fixed_draft(inv), inv, opts("copilot-instructions-only"), text))
+    assert got[".github/copilot-instructions.md"].action == "write"
