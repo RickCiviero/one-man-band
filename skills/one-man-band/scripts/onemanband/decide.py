@@ -120,7 +120,8 @@ def questions(
                            _opts(("import", "A CLAUDE.md that imports AGENTS.md"), ("copy", "A CLAUDE.md with the same text")), "import",
                            _sig("claude-glue", None, [], [])))
     if previous:  # an answer from an earlier run becomes the default, so the question is no longer open
-        got = reuse(previous, qs)
+        # a safety-rule drop is always asked again: a stored (or forged) lock answer never closes it (P7)
+        got = reuse(previous, [q for q in qs if not q.id.startswith("drop-")])
         qs = [_with_default(q, got[q.id].choice) if q.id in got and got[q.id].choice != "custom" else q for q in qs]
     return qs
 

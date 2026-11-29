@@ -64,7 +64,7 @@ def _disk_reader(root: Path) -> Callable[[str], str | None]:
     def read(rel: str) -> str | None:
         try:
             got = read_instruction(Path(root) / rel, root=root)
-        except (UnsafePathError, OSError):
+        except (UnsafePathError, OSError, ValueError):  # ValueError: a NUL byte in the path
             return None
         return got[0] if got else None
 

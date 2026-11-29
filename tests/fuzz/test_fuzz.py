@@ -41,8 +41,10 @@ def _hook(event, args):
         path, mode, flags = args
         writes = (isinstance(flags, int) and flags & _WRITES) or (isinstance(mode, str) and any(c in mode for c in "wax+"))
         touched = [path] if writes else []
-    elif event in ("os.remove", "os.rmdir", "os.mkdir"):
+    elif event in ("os.remove", "os.rmdir", "os.mkdir", "os.truncate", "os.chmod"):
         touched = [args[0]]
+    elif event in ("os.symlink", "os.link"):  # (src, dst, ...): a link makes a new name, and can aim at one outside
+        touched = list(args[:2])
     elif event in ("os.rename", "shutil.move", "shutil.copyfile"):
         touched = list(args[:2])
     else:
@@ -236,3 +238,19 @@ def test_fuzz_validate_draft(doc):
             check(doc, plan=PRIVATE)
         except ValidationError:
             pass
+
+
+@pytest.mark.parametrize("op", ["symlink", "link", "truncate", "chmod"])
+def test_write_guard_catches_links_truncate_and_chmod(op, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("x", encoding="utf-8")
+    with pytest.raises(AssertionError), Sandbox() as box:
+        if op == "symlink":
+            os.symlink(box / "a", outside.with_name("l"))
+        elif op == "link":
+            os.link(outside, box / "h")
+        elif op == "truncate":
+            os.truncate(outside, 0)
+        else:
+            os.chmod(outside, 0o600)
+    assert outside.read_text(encoding="utf-8") == "x" or op == "truncate"
