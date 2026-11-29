@@ -14,9 +14,10 @@ from .analyze import analyze
 from .analyze import to_json as analysis_json
 from .batch import BlockTooBig, make_batches, model_text, write_batches
 from .doctor import doctor, render_doctor
+from .render import render_canonical
 from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
-from .schema import ValidationError, validate_draft, validate_plan, validate_rules
+from .schema import ValidationError, check_budgets, validate_draft, validate_plan, validate_rules
 from .settings import USER_LEVELS, load_settings
 
 
@@ -391,15 +392,17 @@ def _validate_draft(args) -> int:
         return 1
     try:
         draft, disp = validate_draft(obj, rules=rules, plan=plan, decisions=decide.effective(d), inv=inv, surfaces=inv.surfaces_selected,
-                                     registry=registry.shipped())
+                                     registry=registry.shipped(), render=lambda dr: render_canonical(dr, rules, inv))
     except (ValueError, RecursionError):
         print("INVALID at / []: not valid JSON")
         return 1
     except ValidationError as e:
         print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
-        return 1
+        return 7 if e.gate == "P9" else 1
     kinds = Counter(x.kind for x in disp.values())
-    print(f"OK: gates P1-P8 passed; {len(disp)} rules ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))})")
+    print(f"OK: gates P1-P9 passed; {len(disp)} rules ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))})")
+    for _, why in check_budgets(render_canonical(draft, rules, inv), inv.surfaces_selected, registry.shipped(), os.environ):
+        print(f"warning: {why}")
     for iid, names in draft.review.items():
         print(f"review {iid}: {', '.join(names)}")
     (d / "draft.json").write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8", newline="\n")

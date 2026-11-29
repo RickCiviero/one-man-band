@@ -1,0 +1,4 @@
+---
+applyTo: "**"
+---
+- Prefer inline chat.

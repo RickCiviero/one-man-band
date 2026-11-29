@@ -3,17 +3,20 @@
 Errors carry a JSON pointer and a gate, and a fixed reason: never a value from the input (a block id of our own is the one exception).
 """
 
+import os
 import re
-from collections.abc import Callable, Collection
+import tomllib
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import replace
 from functools import reduce
 from typing import get_args
 
-from . import analyze, literals, markdown, registry, textutil
+from . import analyze, literals, markdown, paths, registry, textutil
 from .analyze import Analysis
 from .batch import model_text
 from .evidence import Evidence
 from .model import Disposition, Draft, Item, Plan, Rule, ScopedGroup, Verbatim
+from .safe_io import read_text
 from .scope import Scope
 
 Topics = dict  # the parsed topics.json (evidence.topics())
@@ -400,6 +403,8 @@ def _parse_draft(obj: object, known: set[str], blocks: set[str], surfaces: Colle
         gl = g["globs"]
         if not isinstance(gl, list) or not 0 < len(gl) <= 16 or not all(isinstance(x, str) and 0 < len(x) <= 200 for x in gl):
             raise _fail(f"/scoped/{i}/globs", "globs must be a list of 1 to 16 globs")
+        if any("`" in x or "\n" in x or "\r" in x or textutil.hidden_unicode(x) for x in gl):
+            raise _fail(f"/scoped/{i}/globs", "a glob cannot hold a backtick, a line break or a hidden character")
         try:
             root = Scope(frozenset(gl)).normalized() == Scope.ROOT
         except ValueError:
@@ -472,11 +477,13 @@ def _external(plan: Plan, by_id: dict[str, Rule], decisions) -> tuple[dict[str, 
 
 
 def validate_draft(
-    obj: object, *, rules: list[Rule], plan: Plan, decisions, inv, surfaces: Collection[str], registry, render: Callable | None = None
+    obj: object, *, rules: list[Rule], plan: Plan, decisions, inv, surfaces: Collection[str], registry, render: Callable | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[Draft, dict[str, Disposition]]:
     """The draft and one disposition per rule, checked by gates P1 to P8 (spec 8.1). `decisions` maps a question id to its effective answer
     (anything with `.choice` and `.text`: the stored answer, else the question's default). Raises ValidationError.
-    `registry` and `render` are for gate P9 (Task 15), which needs the rendered text."""
+    Gate P9 runs when `render` (a function from the draft to the canonical text) is given: `registry` and `env` (default: the process environment)
+    say which limits apply."""
     by_id = {r.id: r for r in rules}
     owner = {b.id: (f, model_text(b.text)) for f in inv.files for b in f.blocks}
     draft, placed = _parse_draft(obj, set(by_id), set(owner), surfaces)
@@ -576,4 +583,41 @@ def validate_draft(
             raise _fail(f"/decisions/{qid}", "a custom answer has no text", "P8")
         if win is None and not any(literals.contains(i.text, decisions[qid].text or "") and set(i.rules) & set(members) for i, _, _ in placed):
             raise _fail("/decisions", f"the custom answer of {qid} is not carried", "P8")
+    if render is not None:  # P9
+        for level, why in check_budgets(render(draft), surfaces, registry, os.environ if env is None else env):
+            if level == "fail":
+                raise _fail("/", why, "P9")
     return draft, disp
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- P9
+
+CLAUDE_LINES = 200
+
+
+def _codex_limit(registry, env: Mapping[str, str]) -> int:
+    """`project_doc_max_bytes` of `~/.codex/config.toml` (under $CODEX_HOME), else the registry's 32 KiB."""
+    default = registry.surface("codex")["limits"]["max_chain_bytes"]
+    try:
+        home = env.get("CODEX_HOME")
+        cfg = tomllib.loads(read_text((os.path.join(home, "config.toml") if home else paths.home_dir(env) / ".codex" / "config.toml"), 1_000_000))
+    except (OSError, ValueError, RecursionError):
+        return default
+    v = cfg.get("project_doc_max_bytes")
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
+
+
+def check_budgets(rendered: str, surfaces: Collection[str], registry, env: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Gate P9 (spec 8.1): (level, reason) for each limit the canonical text breaks. `fail` is a hard limit (exit 7) and names the cheapest fix;
+    `warn` is a soft one. The project chain of Codex is the canonical file alone: nothing else of the project is left on the path."""
+    size, out = len(rendered.encode("utf-8")), []
+    if "codex" in surfaces and size > (cap := _codex_limit(registry, env)):
+        out.append(("fail", f"codex reads at most {cap} bytes of project instructions and the canonical file has {size}: "
+                            "raise `project_doc_max_bytes` in "
+                            f"~/.codex/config.toml to {size}, or cut {size - cap} bytes from the draft"))
+    if "antigravity" in surfaces and size > (cap := registry.surface("antigravity")["limits"]["max_file_bytes"]):
+        out.append(("fail", f"antigravity truncates a file over {cap} bytes and the canonical file has {size}: cut {size - cap} bytes from the draft "
+                            "(a scoped group or a long section is the cheapest to shorten)"))
+    if "claude-code" in surfaces and (n := rendered.count("\n")) > CLAUDE_LINES:
+        out.append(("warn", f"claude-code follows the first {CLAUDE_LINES} lines best and the canonical file has {n}"))
+    return out
