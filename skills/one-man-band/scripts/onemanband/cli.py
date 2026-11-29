@@ -210,7 +210,7 @@ def _skills_files(root: Path, cands: list[skills.SkillCandidate]) -> list[Path]:
 def _skills_pass(args) -> int:
     runs = paths.state_dir(os.environ, sys.platform) / "runs"
     mode = load_settings(os.environ, sys.platform).skill_run
-    if mode == "off" or (mode == "list" and args.select is not None):
+    if mode != "run" and args.select is not None:  # --after and --undo stay open so an owner can undo after turning the pass off
         print(f"The skills pass is {'off' if mode == 'off' else 'list-only'} by policy or config (skill_run).")
         return 2
     if args.select is not None:

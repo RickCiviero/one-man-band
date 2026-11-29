@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .model import Finding
-from .safe_io import atomic_write, is_link, load_json, move_to_backup, read_bytes_capped, sha256_file
+from .safe_io import atomic_write, atomic_write_bytes, is_link, load_json, move_to_backup, read_bytes_capped, sha256_file
 from .skills import SkillCandidate
 
 RECORD = "skills-pass.json"
@@ -189,8 +189,7 @@ def undo(run_dir: Path, instruction_files: list[Path]) -> list[Path]:
         if want == ABSENT:
             move_to_backup(p, root=p.parent, backup_dir=run_dir / "backup")
         else:
-            # shortcut: atomic_write keeps the BOM and line endings of the file it replaces, so a mixed-EOL or BOM-changing restore is not byte-exact
-            text = read_bytes_capped(run_dir / "snapshot" / _copy_name(str(p)), MAX_FILE).decode("utf-8")
-            atomic_write(p, text, root=p.parent, expect_sha256=None if now == ABSENT else now)
+            raw = read_bytes_capped(run_dir / "snapshot" / _copy_name(str(p)), MAX_FILE)
+            atomic_write_bytes(p, raw, root=p.parent, expect_sha256=None if now == ABSENT else now)
         done.append(p)
     return done

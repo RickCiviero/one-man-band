@@ -200,3 +200,75 @@ def test_pass_record_mode_0600(tmp_path, files):
     d, _ = run_pass(tmp_path, files)
     skillpass.after(d, files)
     assert stat.S_IMODE((d / "skills-pass.json").stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize(
+    "snap",
+    [b"\xef\xbb\xbfone\r\ntwo\r\n", b"one\ntwo\n", b"one\r\ntwo\nthree\r\n", b"\xef\xbb\xbf", b"\xef\xbb\xbfone\n"],
+    ids=["bom-crlf", "lf", "mixed", "bom-only", "bom-lf"],
+)
+def test_undo_is_byte_exact(tmp_path, proj, snap):
+    f = proj / "AGENTS.md"
+    f.write_bytes(snap)
+    d, _ = run_pass(tmp_path, [f])
+    f.write_bytes(b"changed\r\nby skill\n")
+    skillpass.after(d, [f])
+    assert skillpass.undo(d, [f]) == [f]
+    assert f.read_bytes() == snap
+
+
+def _refused(tmp_path, files, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    runs = tmp_path / "runs"
+    with pytest.raises(ValueError, match="cannot snapshot"):
+        sel(runs, files)
+    assert not runs.exists() or list(runs.iterdir()) == []
+
+
+def test_snapshot_refuses_oversized(tmp_path, proj, capsys, monkeypatch):
+    (proj / "AGENTS.md").write_bytes(b"a" * (skillpass.MAX_FILE + 1))
+    _refused(tmp_path, [proj / "AGENTS.md"], capsys, monkeypatch)
+
+
+def test_snapshot_refuses_non_utf8(tmp_path, proj, capsys, monkeypatch):
+    (proj / "AGENTS.md").write_bytes(b"\xff\xfe bad")
+    _refused(tmp_path, [proj / "AGENTS.md"], capsys, monkeypatch)
+
+
+def test_snapshot_refuses_symlink(tmp_path, proj, capsys, monkeypatch):
+    (tmp_path / "real.md").write_text("x", encoding="utf-8")
+    try:
+        os.symlink(tmp_path / "real.md", proj / "LINK.md")
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create symlinks here")
+    _refused(tmp_path, [proj / "LINK.md"], capsys, monkeypatch)
+
+
+def test_cli_refusals_exit_2_no_run_dir(home, tmp_path, monkeypatch, capsys):
+    proj = tmp_path / "p"
+    sk = proj / ".claude" / "skills" / "writer"
+    sk.mkdir(parents=True)
+    (sk / "SKILL.md").write_text("---\nname: writer\ndescription: d\n---\n\nUpdate the AGENTS.md file.\n", encoding="utf-8")
+    (proj / "AGENTS.md").write_bytes(b"\xff\xfe bad")
+    monkeypatch.chdir(proj)
+    runs = paths.state_dir(os.environ, sys.platform) / "runs"
+    assert cli.main(["skills", "--select", "1"]) == 2
+    assert not runs.exists() or list(runs.iterdir()) == []
+
+
+def test_off_blocks_select_only(home, tmp_path, monkeypatch, capsys):
+    proj = tmp_path / "p"
+    sk = proj / ".claude" / "skills" / "writer"
+    sk.mkdir(parents=True)
+    (sk / "SKILL.md").write_text("---\nname: writer\ndescription: d\n---\n\nUpdate the AGENTS.md file.\n", encoding="utf-8")
+    (proj / "AGENTS.md").write_text("a\n", encoding="utf-8")
+    monkeypatch.chdir(proj)
+    assert cli.main(["skills", "--select", "1"]) == 0
+    rid = capsys.readouterr().out.strip()
+    off = tmp_path / "off.toml"
+    off.write_text('skill_run = "off"\n')
+    monkeypatch.setattr(cli, "load_settings", lambda *a, **k: load_settings({}, "linux", policy=off, config=tmp_path / "none.toml"))
+    assert cli.main(["skills", "--select", "1"]) == 2
+    assert cli.main(["skills", "--after", "--run", rid]) == 0
+    (proj / "AGENTS.md").write_text("b\n", encoding="utf-8")
+    assert cli.main(["skills", "--undo", "--run", rid]) == 1  # changed since --after

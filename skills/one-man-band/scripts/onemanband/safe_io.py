@@ -196,8 +196,12 @@ def atomic_write(path: Path, text: str, *, root: Path, expect_sha256: str | None
     body = text.replace("\r\n", "\n")
     if crlf:
         body = body.replace("\n", "\r\n")
-    data = (_BOM if bom else b"") + body.encode("utf-8")
+    atomic_write_bytes(target, (_BOM if bom else b"") + body.encode("utf-8"), root=root, expect_sha256=expect_sha256)
 
+
+def atomic_write_bytes(path: Path, data: bytes, *, root: Path, expect_sha256: str | None) -> None:
+    """Like `atomic_write`, but `data` goes to disk exactly as given: no BOM or line-ending handling."""
+    target = check_target(path, root, expect_sha256)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".omb-", suffix=".tmp")
     try:
