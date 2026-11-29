@@ -12,9 +12,3 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps(dev)"
-  - package-ecosystem: npm
-    directory: /.github/install-check
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "deps(ci)"

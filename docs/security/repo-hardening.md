@@ -76,3 +76,5 @@ push the tag, then remove it.
 `gh api repos/RickCiviero/one-man-band/branches/main/protection --jq '.required_status_checks.contexts | length'` should
 print `15`. The OpenSSF Scorecard workflow reports the rest; any check below 8 is listed with its reason in
 `asvs-l2.md`.
+
+Dependabot does not manage `.github/install-check` (its npm updater fails on `@anthropic-ai/claude-code`); update that lockfile by hand with `npm install --package-lock-only --ignore-scripts` and review the diff.
