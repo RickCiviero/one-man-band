@@ -1,8 +1,10 @@
 name: wiki-sync
-# Copies docs/wiki/ to the GitHub wiki when it changes on main. The wiki must be enabled once, with a first page, in the repository settings.
+# Validates docs/wiki (every relative link resolves, Home links every page) and uploads it as a workflow artifact. No GitHub wiki is needed.
 on:
   push:
     branches: [main]
+    paths: ["docs/wiki/**"]
+  pull_request:
     paths: ["docs/wiki/**"]
   workflow_dispatch:
 
@@ -10,30 +12,38 @@ permissions:
   contents: read
 
 concurrency:
-  group: wiki-sync
-  cancel-in-progress: false
+  group: wiki-sync-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  sync:
+  validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write # the wiki is a separate git repository that the token pushes to
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Push docs/wiki to the wiki repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: Check wiki links
         run: |
-          set -euo pipefail
-          auth="Authorization: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="$auth" clone --depth 1 "https://github.com/$REPO.wiki.git" "$RUNNER_TEMP/wiki"
-          rsync -a --delete --exclude .git docs/wiki/ "$RUNNER_TEMP/wiki/"
-          cd "$RUNNER_TEMP/wiki"
-          git add -A
-          if git diff --cached --quiet; then echo "wiki is up to date"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs: sync wiki from docs/wiki"
-          git -c http.extraheader="$auth" push
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+          wiki = Path("docs/wiki")
+          link = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+          bad = []
+          for page in wiki.glob("*.md"):
+              for t in link.findall(page.read_text(encoding="utf-8")):
+                  if re.match(r"[a-z]+:|#", t):
+                      continue
+                  if not (page.parent / t.split("#")[0]).exists():
+                      bad.append(f"{page.name}: {t}")
+          home = (wiki / "Home.md").read_text(encoding="utf-8")
+          bad += [f"Home.md does not link {p.name}" for p in wiki.glob("*.md") if p.name != "Home.md" and f"({p.name})" not in home]
+          print("\n".join(bad) or "wiki links ok")
+          sys.exit(1 if bad else 0)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wiki
+          path: docs/wiki
+          if-no-files-found: error
