@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
-from . import textutil
+from . import lock, textutil
 from .analyze import Analysis
 from .model import Plan, Rule
 from .safe_io import atomic_write, read_text, sha256_file
@@ -163,6 +163,14 @@ def save_questions(run_dir: Path, qs: list[Question]) -> None:
 def load_questions(run_dir: Path) -> list[Question]:
     docs = _load(run_dir, "questions.json")
     return [Question(d["id"], d["kind"], d["prompt"], [Option(**o) for o in d["options"]], d["default"], d["signature"]) for d in docs]
+
+
+def lock_decisions(root: Path) -> list[dict]:
+    """The decisions an earlier run stored in the project's lock (spec 7.4), to reuse as `previous`. None when there is no valid lock."""
+    try:
+        return list(lock.load(Path(root) / lock.NAME).decisions)
+    except (OSError, ValueError):
+        return []
 
 
 def decisions(run_dir: Path) -> list[dict]:

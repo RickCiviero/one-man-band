@@ -4,6 +4,7 @@ from datetime import date
 import repo_factory
 from fs_support import build, put
 from onemanband import doctor as doctor_mod
+from onemanband import lock as lockmod
 from onemanband.doctor import doctor, render_doctor
 from onemanband.registry import load_registry
 
@@ -35,10 +36,14 @@ def test_the_registry_goes_stale_after_ninety_days(tmp_path):
     assert status == "warn" and "91 days old" in detail and "older than 90 days" in detail
 
 
-def test_the_lock_is_noticed(tmp_path):
-    root = build(tmp_path, {".one-man-band.lock.json": "{}"})
+def test_the_lock_is_validated(tmp_path):
+    lk = lockmod.Lock(["codex"], {}, {"path": "AGENTS.md", "sha256": "a" * 64}, [], [], [], [], [], [])
+    root = build(tmp_path, {".one-man-band.lock.json": lockmod.dump(lk)})
     status, detail = rows_of(tmp_path, root)["lock"]
-    assert status == "ok" and "is present" in detail
+    assert status == "ok" and "is valid" in detail
+    (root / ".one-man-band.lock.json").write_text("{}", encoding="utf-8")
+    status, detail = rows_of(tmp_path, root)["lock"]
+    assert status == "fail" and "not valid" in detail
 
 
 def test_a_bad_config_file_is_a_failed_check_and_a_missing_target_a_warning(tmp_path, monkeypatch):

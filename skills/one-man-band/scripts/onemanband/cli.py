@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, decide, evidence, paths, registry, skillpass, skills
+from . import __version__, decide, evidence, paths, registry, route, skillpass, skills
 from .analyze import analyze
 from .analyze import to_json as analysis_json
 from .batch import BlockTooBig, make_batches, model_text, write_batches
@@ -19,6 +19,7 @@ from .safe_io import read_text
 from .scan import CLAUDE_MODES, COST_GATE, MODES, analysis_tokens, card, inventory_json, project_root, scan
 from .schema import ValidationError, check_budgets, validate_draft, validate_plan, validate_rules
 from .settings import USER_LEVELS, load_settings
+from .writers import GlueOptions
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -58,6 +59,17 @@ def _build_parser() -> argparse.ArgumentParser:
     d.add_argument("--set", metavar="ID=CHOICE", help="answer a question")
     d.add_argument("--text", help="with the choice custom: your own answer (at most 240 characters)")
     sub.add_parser("doctor", help="what One Man Band sees and can write here, and what is unverified")
+    r = sub.add_parser("render", help="render the canonical file, glue and removals of the current run: diffs, token table, run id and approval code")
+    r.add_argument("--dry-run", action="store_true", help="required: nothing in the project is written")
+    r.add_argument("--claude-glue", choices=["none", "import"], default="none", help="import: a CLAUDE.md that only imports AGENTS.md")
+    r.add_argument("--gemini-glue", choices=["import", "settings"], default="import", help="settings: .gemini/settings.json instead of a GEMINI.md")
+    ap_ = sub.add_parser("apply", help="write the dry run's files, move the consolidated ones into the backup and write the lock")
+    ap_.add_argument("run_id")
+    ap_.add_argument("--code", metavar="XXXX", help="the approval code the dry run printed (typed when there is a terminal)")
+    u = sub.add_parser("undo", help="put the files of an applied run back, if none was edited since")
+    u.add_argument("run_id", nargs="?")
+    rp = sub.add_parser("report", help="the run report (no instruction text)")
+    rp.add_argument("run_id", nargs="?")
     return ap
 
 
@@ -316,6 +328,7 @@ def _load_rules(file: str):
     except ValidationError as e:
         print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
         return None, 1, 0
+    (_current_run() / "rules.json").write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8", newline="\n")  # `render` validates it again
     return inv, rules, len(skipped)
 
 
@@ -358,7 +371,8 @@ def _validate_plan(args) -> int:
     except ValidationError as e:
         print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
         return 1
-    qs = decide.questions(plan, found, rules, previous=decide.decisions(d), claude_unknown="claude-code" in inv.surfaces_selected)
+    before = [*decide.lock_decisions(inv.root), *decide.decisions(d)]  # an answer in the project lock stands until the question changes
+    qs = decide.questions(plan, found, rules, previous=before, claude_unknown="claude-code" in inv.surfaces_selected)
     decide.save_questions(d, qs)  # decisions already recorded stay: a question whose signature changed is asked again
     (d / "plan.json").write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"OK: {len(plan.conflicts)} conflicts, {len(plan.merges)} merges, {len(plan.drops)} drops, {len(qs)} questions")
@@ -447,7 +461,66 @@ def _cmd_analyze(args) -> int:
     return 0
 
 
+def _cmd_render(args) -> int:
+    d = _current_run()
+    if not args.dry_run:
+        print("render needs --dry-run: nothing is written before `apply`.")
+        return 2
+    if d is None or not (d / "inventory.json").is_file():
+        print("no current run: run `scan` first")
+        return 2
+    if code := decide.gate(d, tty=sys.stdin.isatty()):  # an open question stops the run
+        return code
+    try:
+        rec = json.loads(read_text(d / "inventory.json"))
+        opts = GlueOptions(list(rec["surfaces_selected"]), args.claude_glue, args.gemini_glue, bool(rec["options"]["keep_scoped"]))
+        route.dry_run(d, options=opts, env=os.environ, platform=sys.platform)
+    except ValidationError as e:
+        print(f"INVALID at {e.pointer or '/'} [{e.gate or ''}]: {e}")
+        return 7 if e.gate == "P9" else 1
+    except route.RouteError as e:
+        print(_plain(str(e)))
+        return 2
+    return 0
+
+
+def _cmd_apply(args) -> int:
+    try:
+        written = route.apply(args.run_id, args.code, interactive=sys.stdin.isatty(), env=os.environ, platform=sys.platform)
+    except route.RouteError as e:
+        print(_plain(str(e)))
+        return 2
+    print(f"Applied: {len(written)} file(s). Next: `verify`, then `clean`. To go back: `undo {args.run_id}`.")
+    return 0
+
+
+def _cmd_undo(args) -> int:
+    try:
+        restored = route.undo(args.run_id, os.environ, sys.platform)
+    except route.UndoRefused as e:
+        print(_plain(str(e)))
+        return 1
+    except route.RouteError as e:
+        print(_plain(str(e)))
+        return 2
+    print(f"Restored: {len(restored)} file(s).")
+    return 0
+
+
+def _cmd_report(args) -> int:
+    runs = paths.state_dir(os.environ, sys.platform) / "runs"
+    newest = [p.name for p in sorted(runs.iterdir(), reverse=True) if (p / "record.json").is_file()] if runs.is_dir() else []
+    ids = [args.run_id] if args.run_id else newest
+    try:
+        print(route.load_report(ids[0], os.environ, sys.platform) if ids else "no run to report", end="")
+    except route.RouteError as e:
+        print(_plain(str(e)))
+        return 2
+    return 0 if ids else 2
+
+
 COMMANDS = {
+    "render": _cmd_render, "apply": _cmd_apply, "undo": _cmd_undo, "report": _cmd_report,
     "validate": _cmd_validate, "decide": _cmd_decide, "analyze": _cmd_analyze, "scan": _cmd_scan, "skills": _cmd_skills,
     "preview": _cmd_preview, "clean": _cmd_clean, "doctor": _cmd_doctor,
 }

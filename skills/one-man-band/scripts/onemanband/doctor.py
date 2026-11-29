@@ -1,4 +1,4 @@
-"""Read-only health check: what One Man Band can see here, where it would write, and what is still unverified. Task 16 adds the lock's validity."""
+"""Read-only health check: what One Man Band can see here, where it would write, and what is still unverified. Includes the lock's validity."""
 
 import os
 import sys
@@ -6,13 +6,13 @@ from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
-from . import paths
+from . import lock, paths
 from .registry import load_registry
 from .scan import detect_surfaces, project_root
 from .settings import load_settings
 
 Row = tuple[str, str, str]  # (check, ok|warn|fail, detail)
-LOCK = ".one-man-band.lock.json"
+LOCK = lock.NAME
 STALE_DAYS = 90
 
 
@@ -68,7 +68,11 @@ def doctor(
     rows.append(("write:project", *_writable(root)))
     rows.append(("write:state", *_writable(paths.state_dir(env, platform) / "runs")))
     if (root / LOCK).is_file():
-        rows.append(("lock", "ok", f"{LOCK} is present (its validity is checked from Task 16 on)"))
+        try:
+            lk = lock.load(root / LOCK)
+            rows.append(("lock", "ok", f"{LOCK} is valid ({len(lk.surfaces)} surfaces, {len(lk.decisions)} decisions)"))
+        except (OSError, ValueError) as e:
+            rows.append(("lock", "fail", f"{LOCK} is not valid: {e}"))
     else:
         rows.append(("lock", "ok", f"no {LOCK} yet: the first run writes it"))
     return rows
